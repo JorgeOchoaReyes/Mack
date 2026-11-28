@@ -362,6 +362,8 @@ export async function benchOne(host: BenchHost, s: Settings, p: { id: string; so
     });
   }
   if (proof && bench.config.lemmaPool) pool.push(...helperLemmas(proof, p.source, p.id));
+  // The provider refused to bill this account: the problem was never really tried, so it is skipped, not failed.
+  if (!proof && /refused for billing/i.test(message)) return { id: p.id, outcome: "skipped", attempts, ms: Date.now() - t0, usd: meter.spent, message: message.slice(0, 600), log, timeline };
   const errs = modelErrors ? { modelErrors } : {};
   if (proof) return { id: p.id, outcome: "solved", attempts, ...errs, ms: Date.now() - t0, usd: meter.spent, proof, log, timeline };
   const outcomes: Record<string, number> = {};

@@ -43,6 +43,16 @@ class HttpError extends Error {
 type Usage = { prompt_tokens?: number; completion_tokens?: number; completion_tokens_details?: { reasoning_tokens?: number | null } | null };
 const thinkingTokens = (u?: Usage): number | undefined => (typeof u?.completion_tokens_details?.reasoning_tokens === "number" ? u.completion_tokens_details.reasoning_tokens : undefined);
 
+/**
+ * The provider refused because the account cannot pay: a prepaid wallet too low for the request's worst case, or no
+ * credits left. Not the model's doing and not worth retrying: a benchmark stops on it instead of spending attempts.
+ */
+export class BillingError extends Error {
+  override name = "BillingError";
+}
+const BILLING = /wallet too low|insufficient (credits?|balance|funds)|requires more credits|not enough credits|payment required|out of credits|credit balance is too low/i;
+export const isBilling = (status: number, body: string) => status === 402 || ((status === 400 || status === 403) && BILLING.test(body));
+
 const transient = (e: unknown) => (e instanceof HttpError ? e.status === 429 || e.status >= 500 : e instanceof TypeError);
 
 function wireMessage(m: ChatMessage): Record<string, unknown> {
@@ -135,7 +145,11 @@ export class OpenAICompatibleProvider implements ModelProvider {
       body: JSON.stringify(this.body(request)),
       signal,
     });
-    if (!res.ok) throw new HttpError(`${this.name} returned ${res.status}: ${(await res.text()).slice(0, 500)}`, res.status);
+    if (!res.ok) {
+      const body = (await res.text()).slice(0, 500);
+      if (isBilling(res.status, body)) throw new BillingError(`${this.name} refused for billing (${res.status}): ${body}`);
+      throw new HttpError(`${this.name} returned ${res.status}: ${body}`, res.status);
+    }
     if (request.onDelta && (res.headers.get("content-type") ?? "").includes("text/event-stream") && res.body) {
       return this.readStream(res.body, request.onDelta, markStreamed, alive);
     }

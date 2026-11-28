@@ -19,6 +19,8 @@ export function incompleteReason(run: BenchRun): string {
     const { calls, errors } = modelCalls(run);
     return `${errors} of ${calls} model calls failed or timed out (${pct(errors / calls)}, above the ${pct(MODEL_ERROR_LIMIT)} limit), so the model had fewer real samples than the others: check the provider and run again`;
   }
+  const billing = skipped.filter((r) => /refused for billing/i.test(r.message ?? "")).length;
+  if (billing) return `the provider refused to bill the account on ${billing} problem${billing === 1 ? "" : "s"} (wallet or credits too low for the request's worst case): top up, or run with fewer attempts at once (Parallel), and run again`;
   const budget = skipped.filter((r) => /budget/i.test(r.message ?? "")).length;
   return budget ? `the budget ran out: ${budget} problem${budget === 1 ? " was" : "s were"} skipped. Raise the budget and run again.` : `${skipped.length} problem${skipped.length === 1 ? " was" : "s were"} skipped`;
 }
