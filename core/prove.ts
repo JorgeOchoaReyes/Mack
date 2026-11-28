@@ -180,6 +180,8 @@ export async function prove(o: ProveOptions): Promise<void> {
   let modelError = "";
   // Calls that failed one after another, across chains: a provider that keeps failing ends the problem instead of being hammered.
   let failedInARow = 0;
+  // The account cannot pay: every chain stops at once and the problem ends without spending the model's attempts.
+  let billing = "";
   const emit = (e: ProveEvent) => {
     if (!solved) o.onEvent(e);
   };
@@ -234,6 +236,12 @@ export async function prove(o: ProveOptions): Promise<void> {
         failedInARow = 0;
       } catch (e) {
         if (signal.aborted) return;
+        if ((e as Error).name === "BillingError") {
+          billing = (e as Error).message;
+          started--;
+          done.abort();
+          return;
+        }
         modelError = (e as Error).message;
         // The attempt is spent all the same: it is logged, so a run shows how many of its k samples never reached Lean.
         emit({ type: "attempt", n, candidate: "", outcome: "model error", detail: modelError.slice(0, 1500), ms: Date.now() - t0, tokens: 0, model: writer.model, at });
@@ -324,6 +332,7 @@ export async function prove(o: ProveOptions): Promise<void> {
 
   await Promise.all(Array.from({ length: chainCount }, chain));
   if (solved) return;
+  if (billing) return o.onEvent({ type: "failed", message: `Stopped: ${billing}` });
   if (o.signal?.aborted) return o.onEvent({ type: "failed", message: "Stopped." });
   if (modelError && started <= chains) return o.onEvent({ type: "failed", message: `Model call failed: ${modelError}` });
   o.onEvent({ type: "failed", message: `No verified proof after ${Math.min(started, o.maxAttempts)} attempts.${modelError ? ` The last model call failed: ${modelError}` : ""}` });

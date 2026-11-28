@@ -63,6 +63,24 @@ describe("failed model calls", () => {
   });
 });
 
+describe("a provider that refuses to bill the account", () => {
+  it("stops the problem at once, without spending the model's attempts", async () => {
+    let n = 0;
+    vi.stubGlobal("fetch", async () => (n++, new Response(JSON.stringify({ error: { message: "Wallet too low: this prompt could cost more than the wallet holds. Nothing was charged." } }), { status: 400 })));
+    const provider = new OpenAICompatibleProvider("Fake", "https://x.test/v1", "k", { backoffMs: 1 });
+    const events: ProveEvent[] = [];
+    await prove({ frozen, provider, model: "m", run, check: wrong, maxAttempts: 32, parallel: 8, revisions: 1, automation: false, repair: false, onEvent: (e) => events.push(e) });
+    expect(events.filter((e) => e.type === "attempt")).toHaveLength(0);
+    expect(n).toBeLessThanOrEqual(8);
+    expect(events.at(-1)).toMatchObject({ type: "failed", message: expect.stringMatching(/refused for billing/) });
+  });
+
+  it("marks the run incomplete with what to do", () => {
+    const run = { status: "done" as const, sample: ["a"], results: [{ id: "a", outcome: "skipped" as const, attempts: 0, ms: 1, usd: 0, message: "Stopped: Fake refused for billing (400): Wallet too low" }] };
+    expect(incompleteReason(run as unknown as BenchRun)).toMatch(/refused to bill the account.*top up, or run with fewer attempts at once/);
+  });
+});
+
 describe("the reply limit", () => {
   it("is never lowered for a benchmark: a provider that refuses it fails the call", async () => {
     const limits: number[] = [];

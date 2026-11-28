@@ -69,6 +69,11 @@ on:
         type: choice
         options: ["65536", "32768"]
         default: "65536"
+      parallel:
+        description: Attempts at once on each machine (pass@k). Fewer needs less credit held at once by a prepaid provider, and takes longer
+        type: choice
+        options: ["8", "4", "2", "1"]
+        default: "8"
       attempts:
         description: Attempts per problem (k for pass@k)
         default: "32"
@@ -105,6 +110,7 @@ jobs:
           IN_PROVER: ${{ inputs.prover }}
           IN_EFFORT: ${{ inputs.effort }}
           IN_MAX_TOKENS: ${{ inputs.max_tokens }}
+          IN_PARALLEL: ${{ inputs.parallel }}
           IN_ATTEMPTS: ${{ inputs.attempts }}
           IN_BUDGET: ${{ inputs.budget }}
         # The run's settings on its summary page at once, while the machines work.
@@ -121,6 +127,7 @@ jobs:
             echo "| Prover models | ${IN_PROVER:-none} |"
             echo "| Thinking | $IN_EFFORT |"
             echo "| Reply limit | $IN_MAX_TOKENS tokens |"
+            echo "| Attempts at once | $IN_PARALLEL per machine |"
             echo "| Machines | $IN_MACHINES |"
             echo "| Budget | \$$IN_BUDGET (0 = none) |"
             echo ""
@@ -204,6 +211,7 @@ jobs:
           IN_PROVER: ${{ inputs.prover }}
           IN_EFFORT: ${{ inputs.effort }}
           IN_MAX_TOKENS: ${{ inputs.max_tokens }}
+          IN_PARALLEL: ${{ inputs.parallel }}
           IN_ATTEMPTS: ${{ inputs.attempts }}
           IN_BUDGET: ${{ inputs.budget }}
           SHARD: ${{ matrix.shard }}
@@ -219,7 +227,7 @@ jobs:
           export MACK_VERSION
           node dist-electron/scripts/run-bench.js \
             --set "$IN_SET" --problems "$IN_PROBLEMS" --method "$IN_METHOD" \
-            --provider "$IN_PROVIDER" --model "$IN_MODEL" --prover "$IN_PROVER" --effort "$IN_EFFORT" --max-tokens "$IN_MAX_TOKENS" \
+            --provider "$IN_PROVIDER" --model "$IN_MODEL" --prover "$IN_PROVER" --effort "$IN_EFFORT" --max-tokens "$IN_MAX_TOKENS" --parallel "$IN_PARALLEL" \
             --attempts "$IN_ATTEMPTS" --budget "$IN_BUDGET" --lemma-pool false \
             --shard "$SHARD" --shards "$SHARDS" \
             --workspace "$PWD/community/lean" --lean-processes 2 --scratch "$RUNNER_TEMP/mack-bench" \
