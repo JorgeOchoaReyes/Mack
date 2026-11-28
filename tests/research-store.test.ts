@@ -43,3 +43,33 @@ describe("research progress", () => {
     expect(site["index.html"]).toContain('href="research.html"');
   });
 });
+
+describe("a problem given in words", () => {
+  it("shows the assistant's plan and what Lean proved, with links to each statement and proof", () => {
+    const progress = { lemmas: [], sessions: [] };
+    const plan = {
+      goal: "Odd perfect numbers",
+      outlook: "A full answer is very unlikely; we formalize the known partial results.",
+      steps: [
+        { id: "s1", title: "Read Euler's proof", kind: "read" as const, status: "done" as const },
+        { id: "s2", title: "Prove sigma is multiplicative", kind: "lean" as const, status: "done" as const, verified: true },
+      ],
+      proved: [{ file: "Sigma.lean", theorem: "sigma_mul", summary: "σ is multiplicative on coprime numbers.", how: "verify_lean" as const, proof: "Sigma.proof.lean", at: 1 }],
+    };
+    const site = buildSite([], "https://github.com/o/r", [{ problem: { slug: "odd", title: "Odd perfect numbers", goal: "Work towards it." }, progress, plan }]);
+    expect(site["research.html"]).toContain("Partial results");
+    const page = site["research/odd.html"];
+    expect(page).toContain("The assistant's plan");
+    expect(page).toContain("Prove sigma is multiplicative");
+    expect(page).toContain("sigma_mul");
+    expect(page).toContain("notebook/Sigma.proof.lean");
+    expect(page).not.toContain("The goal in Lean");
+  });
+
+  it("gives the assistant no shell, plugins or arbitrary HTTP on a cloud machine", async () => {
+    const { CLOUD_TOOLS } = await import("../scripts/run-research-agent");
+    expect(CLOUD_TOOLS).toContain("verify_lean");
+    expect(CLOUD_TOOLS).toContain("start_proof");
+    for (const t of ["shell_exec", "http_request", "plugin_start", "mcp_connect", "run_agent"]) expect(CLOUD_TOOLS).not.toContain(t);
+  });
+});

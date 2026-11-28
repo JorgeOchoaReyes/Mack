@@ -7,7 +7,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import { dirname, join } from "node:path";
 import { BENCH_SHARE_DIR } from "../core/bench/bench";
 import { buildSite, withAttempts, type SharedResearch, type SharedRun } from "../core/bench/site";
-import { emptyProgress, RESEARCH_DIR, type ResearchProblem, type ResearchProgress } from "../core/research-store";
+import { emptyProgress, NOTEBOOK, RESEARCH_DIR, type ResearchProblem, type ResearchProgress } from "../core/research-store";
 
 const out = process.argv[2] ?? "_site";
 const repo = `https://github.com/${process.env.GITHUB_REPOSITORY ?? "JorgeOchoaReyes/Mack"}`;
@@ -38,7 +38,10 @@ if (existsSync(RESEARCH_DIR)) {
       const problem = JSON.parse(readFileSync(join(dir, "problem.json"), "utf8")) as ResearchProblem;
       const progress = existsSync(join(dir, "progress.json")) ? (JSON.parse(readFileSync(join(dir, "progress.json"), "utf8")) as ResearchProgress) : emptyProgress();
       const proof = existsSync(join(dir, "Proof.lean")) ? readFileSync(join(dir, "Proof.lean"), "utf8") : undefined;
-      research.push({ problem: { ...problem, slug }, goal: readFileSync(join(dir, "Goal.lean"), "utf8"), progress, ...(proof ? { proof } : {}) });
+      const goalFile = join(dir, "Goal.lean");
+      const planFile = join(dir, NOTEBOOK, ".mack", "plan.json");
+      const plan = existsSync(planFile) ? (JSON.parse(readFileSync(planFile, "utf8")) as SharedResearch["plan"]) : undefined;
+      research.push({ problem: { ...problem, slug }, ...(existsSync(goalFile) ? { goal: readFileSync(goalFile, "utf8") } : {}), progress, ...(proof ? { proof } : {}), ...(plan ? { plan } : {}) });
     } catch (e) {
       console.warn(`skipping ${dir}: ${(e as Error).message}`);
     }

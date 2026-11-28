@@ -6,6 +6,7 @@
 // Pure functions of the runs, so the page is the same wherever it is built.
 
 import { researchStatus, type ResearchProblem, type ResearchProgress } from "../research-store";
+import type { Plan } from "../chat/plan";
 import { tooManyModelErrors, attemptKinds, BENCH_BASICS, BENCH_SETS, problemInWords, problemOrigin, protocolLabel, protocolOf, LOG_LIMITS, WITHIN, harnessLabel, METHOD_LABELS, MODEL_ERROR_LIMIT, modelCalls, servedOthers, thinkingReturned, FAILURES, failureBreakdown, publishedScore, RECENT_SET, RECENT_YEARS, runMetrics, solvedWithin, summarize, timelineOf, topErrors, tracesUrl, type AttemptLog, type BenchResult, type BenchRun } from "./bench";
 
 /** A run as shared: its folder in the repo, who shared it and from which Mack. */
@@ -1045,20 +1046,30 @@ const hasPage = (x: BenchResult) => !!(x.log?.length || x.timeline?.length || x.
 
 /** Every page of the site, by path. */
 /** A research problem as published: its folder's problem, goal statement and progress (core/research-store.ts). */
-export type SharedResearch = { problem: ResearchProblem; goal: string; progress: ResearchProgress; proof?: string };
+export type SharedResearch = {
+  problem: ResearchProblem;
+  /** Goal.lean, for a problem given in Lean; absent for one given in words. */
+  goal?: string;
+  progress: ResearchProgress;
+  proof?: string;
+  /** The research assistant's plan (notebook/.mack/plan.json), for a problem given in words: its Proved list is what Lean accepted. */
+  plan?: Pick<Plan, "goal" | "outlook" | "steps" | "proved">;
+};
+const provedCount = (r: SharedResearch) => r.plan?.proved?.length ?? 0;
 
 const STATUS_LABEL = { solved: "Solved", partial: "Partial results", open: "Open" } as const;
 
 /** The research overview: one card per problem, with its status and what Lean has verified so far. */
 export function researchPage(items: SharedResearch[], repo: string): string {
   const cards = items
-    .map(({ problem, progress }) => {
-      const status = researchStatus(progress);
+    .map((item) => {
+      const { problem, progress } = item;
+      const status = researchStatus(progress, provedCount(item));
       const spent = progress.sessions.reduce((s, x) => s + x.usd, 0);
       const hours = progress.sessions.reduce((s, x) => s + x.ms, 0) / 3600_000;
       return `<a class="card link-card" href="research/${esc(problem.slug)}.html"><h3>${esc(problem.title)} <span class="pill ${status === "solved" ? "ok" : status === "partial" ? "warn" : ""}">${STATUS_LABEL[status]}</span></h3>
 <p class="muted">${esc(problem.goal.slice(0, 260))}${problem.goal.length > 260 ? "…" : ""}</p>
-<div class="kpis">${kpi(String(progress.lemmas.length), "lemmas verified")}${kpi(String(progress.sessions.length), "sessions")}${kpi(`${hours.toFixed(1)} h`, "worked")}${kpi(usd(spent), "spent")}</div></a>`;
+<div class="kpis">${kpi(String(progress.lemmas.length + provedCount(item)), "verified by Lean")}${kpi(String(progress.sessions.length), "sessions")}${kpi(`${hours.toFixed(1)} h`, "worked")}${kpi(usd(spent), "spent")}</div></a>`;
     })
     .join("\n");
   return page(
@@ -1074,8 +1085,17 @@ export function researchPage(items: SharedResearch[], repo: string): string {
 
 /** One research problem: the goal in words and in Lean, every verified lemma, and every session. */
 export function researchProblemPage(item: SharedResearch, repo: string): string {
-  const { problem, goal, progress, proof } = item;
-  const status = researchStatus(progress);
+  const { problem, goal, progress, proof, plan } = item;
+  const status = researchStatus(progress, provedCount(item));
+  const STEP_MARK = { todo: "○", doing: "◐", done: "●", stuck: "✕", dropped: "–" } as const;
+  const planHtml = plan
+    ? `<section class="reveal"><h2>The assistant's plan</h2><div class="card">${plan.outlook ? `<p>${esc(plan.outlook)}</p>` : ""}<ul class="bullets checks">${plan.steps
+        .map((st) => `<li><span class="${st.status === "done" ? "ok" : st.status === "stuck" ? "bad" : "muted"}">${STEP_MARK[st.status]}</span> <b>${esc(st.title)}</b>${st.verified ? ' <span class="pill ok">verified</span>' : ""}${st.result ? `<br><span class="small muted">${esc(st.result.slice(0, 400))}</span>` : ""}</li>`)
+        .join("\n")}</ul></div></section>
+<section class="reveal"><h2>Proved, as Lean decided (${plan.proved?.length ?? 0})</h2>${(plan.proved ?? [])
+        .map((x) => `<div class="card" style="margin-bottom:10px"><b><code>${esc(x.theorem ?? x.file)}</code></b>${x.summary ? `<p>${esc(x.summary)}</p>` : ""}<p class="small muted"><a href="${esc(repo)}/blob/main/research/${esc(problem.slug)}/notebook/${esc(x.file)}">statement</a>${x.proof ? ` · <a href="${esc(repo)}/blob/main/research/${esc(problem.slug)}/notebook/${esc(x.proof)}">proof</a>` : ""} · ${x.how === "verify_lean" ? "strict verifier" : "proof run"}, re-checked by CI</p></div>`)
+        .join("\n") || '<p class="muted">Nothing proved yet.</p>'}</section>`
+    : "";
   const lemmas = progress.lemmas
     .map((l, i) => `<details${i < 3 ? " open" : ""} id="${esc(l.name)}"><summary><code>${esc(l.name)}</code> <span class="muted">· session ${esc(l.session)} · ${esc(l.at.slice(0, 10))}</span></summary><pre>${esc(l.source)}</pre></details>`)
     .join("\n");
@@ -1089,9 +1109,10 @@ export function researchProblemPage(item: SharedResearch, repo: string): string 
 <section class="hero compact" style="padding:14px 0 4px"><h1 style="font-size:30px">${esc(problem.title)} <span class="pill ${status === "solved" ? "ok" : status === "partial" ? "warn" : ""}">${STATUS_LABEL[status]}</span></h1>
 <p>${esc(problem.goal)}</p>
 ${problem.sources?.length ? `<p class="small muted">Sources: ${problem.sources.map((s) => (/^https?:/.test(s) ? `<a href="${esc(s)}">${esc(s)}</a>` : esc(s))).join(" · ")}</p>` : ""}</section>
-<section class="reveal"><h2>The goal in Lean</h2><div class="card"><pre>${esc(goal)}</pre>${proof ? `<p class="ok">Proved: <a href="${esc(repo)}/blob/main/research/${esc(problem.slug)}/Proof.lean">Proof.lean</a></p>` : ""}</div></section>
-<section class="reveal"><h2>Verified by Lean (${progress.lemmas.length})</h2>${lemmas || '<p class="muted">Nothing verified yet.</p>'}
-<p class="note">All of them together: <a href="${esc(repo)}/blob/main/research/${esc(problem.slug)}/Lemmas.lean">Lemmas.lean</a>, re-checked by CI before every merge.</p></section>
+${goal ? `<section class="reveal"><h2>The goal in Lean</h2><div class="card"><pre>${esc(goal)}</pre>${proof ? `<p class="ok">Proved: <a href="${esc(repo)}/blob/main/research/${esc(problem.slug)}/Proof.lean">Proof.lean</a></p>` : ""}</div></section>` : ""}
+${planHtml}
+${goal || progress.lemmas.length ? `<section class="reveal"><h2>Lemmas verified by Lean (${progress.lemmas.length})</h2>${lemmas || '<p class="muted">Nothing verified yet.</p>'}
+<p class="note">All of them together: <a href="${esc(repo)}/blob/main/research/${esc(problem.slug)}/Lemmas.lean">Lemmas.lean</a>, re-checked by CI before every merge.</p></section>` : ""}
 <section class="reveal"><h2>Sessions</h2><div class="scroll"><table><thead><tr><th>Started</th><th>Method</th><th>Model</th><th>Attempts</th><th>Time</th><th>Cost</th><th>New lemmas</th><th>Outcome</th></tr></thead><tbody>${sessions || '<tr><td colspan="8" class="muted">No sessions yet.</td></tr>'}</tbody></table></div></section>`,
     "../",
     repo,
