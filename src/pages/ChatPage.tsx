@@ -1,6 +1,6 @@
 import { UltramathView } from "../components/UltramathView";
 import type { Proved, RunEvent, SwarmRecord } from "../api";
-import { AlarmClock, Brain, Check, ChevronRight, PanelLeftClose, PanelLeftOpen, Rocket, Users, Download, ExternalLink, GitCompare, GitPullRequest, KeyRound, FolderPlus, ListChecks, MessageSquarePlus, ShieldAlert, ShieldCheck, Terminal, Trash2, Wrench, X } from "lucide-react";
+import { AlarmClock, Cloud, CloudDownload, CloudUpload, Brain, Check, ChevronRight, PanelLeftClose, PanelLeftOpen, Rocket, Users, Download, ExternalLink, GitCompare, GitPullRequest, KeyRound, FolderPlus, ListChecks, MessageSquarePlus, ShieldAlert, ShieldCheck, Terminal, Trash2, Wrench, X } from "lucide-react";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import {
   api,
@@ -88,7 +88,7 @@ export function ChatPage({ project, hasProjects, onCreateProject, incomingDraft,
   const [error, setError] = useState("");
   const [suggestion, setSuggestion] = useState<string | null>(null);
   const [approvals, setApprovals] = useState<PendingApproval[]>([]);
-  const [panel, setPanel] = useState<"none" | "memory" | "tools" | "review" | "swarms">("none");
+  const [panel, setPanel] = useState<"none" | "memory" | "tools" | "review" | "swarms" | "cloud">("none");
   const [secretMarks, setSecretMarks] = useState<Record<number, Finding[]>>({});
   const [planOpen, setPlanOpenState] = useState(planOpenAtStart);
   /** The list of chats at the left; folded to a narrow rail when closed. */
@@ -327,6 +327,7 @@ I am new to this. Explain the problem in plain words, tell me honestly how hard 
     { name: "/review", hint: "Uncommitted changes; open a pull request", group: "Panels", run: () => setPanel("review") },
     { name: "/tools", hint: "What the assistant can do, and approvals", group: "Panels", run: () => setPanel("tools") },
     { name: "/swarms", hint: "This chat's Ultramath swarms", group: "Panels", run: () => setPanel("swarms") },
+    { name: "/cloud", hint: "Hand this problem to GitHub's machines, or bring their results back", group: "Panels", run: () => setPanel("cloud") },
   ];
 
   const sessionApprovals = approvals.filter((a) => a.sessionId === session?.id);
@@ -398,6 +399,9 @@ I am new to this. Explain the problem in plain words, tell me honestly how hard 
           <Button size="sm" variant="ghost" icon={Users} onClick={() => setPanel(panel === "swarms" ? "none" : "swarms")}>
             Ultramath
           </Button>
+          <Button size="sm" variant="ghost" icon={Cloud} onClick={() => setPanel(panel === "cloud" ? "none" : "cloud")}>
+            Cloud
+          </Button>
           {!planOpen && (
             <Button size="sm" variant="ghost" icon={ListChecks} onClick={() => setPlanOpen(true)}>
               Show the plan
@@ -414,6 +418,17 @@ I am new to this. Explain the problem in plain words, tell me honestly how hard 
       {historyOpen ? <Resizer width={sideShown} onWidth={setSideWidth} side="left" defaultWidth={240} label="Resize the chat list" /> : <div />}
       <section className="chat-main">
         {panel === "memory" && <MemoryPanel projectId={projectId} onClose={() => setPanel("none")} />}
+        {panel === "cloud" && projectId && (
+          <CloudPanel
+            projectId={projectId}
+            sessionId={session?.id ?? null}
+            onClose={() => setPanel("none")}
+            onPulled={(id) => {
+              void api.listSessions(projectId).then(setSessions);
+              if (id) void openSession(id);
+            }}
+          />
+        )}
         {panel === "review" && <ReviewPanel projectId={projectId} sessionId={session?.id ?? null} chatTitle={session?.title ?? ""} onClose={() => setPanel("none")} />}
         {panel === "swarms" &&
           (session ? (
@@ -940,6 +955,106 @@ function SecretMark({ findings }: { findings: Finding[] }) {
           ))}
         </ul>
       )}
+    </div>
+  );
+}
+
+/**
+ * Hand this problem and chat to a research session on GitHub's machines, which keeps working with this computer off
+ * and opens a pull request with its notebook, or bring the newest results back here. Only the Mack repo's owner can.
+ */
+function CloudPanel({ projectId, sessionId, onClose, onPulled }: { projectId: string; sessionId: string | null; onClose: () => void; onPulled: (sessionId?: string) => void }) {
+  const [hours, setHours] = useState("2");
+  const [budget, setBudget] = useState("5");
+  const [effort, setEffort] = useState<"low" | "medium" | "high">("high");
+  const [busy, setBusy] = useState<"" | "send" | "pull">("");
+  const [error, setError] = useState("");
+  const [note, setNote] = useState<{ text: string; url?: string } | null>(null);
+  return (
+    <div className="chat-panel">
+      <div className="row gap-sm">
+        <Cloud size={16} />
+        <b>Work on GitHub's machines</b>
+        <button className="icon-btn" style={{ marginLeft: "auto" }} onClick={onClose}>
+          <X size={15} />
+        </button>
+      </div>
+      <p className="muted small">
+        Hand this problem to the research assistant on GitHub's machines: it keeps working with this computer off, saves after every step, stops itself when its time or budget is up, and opens a pull request with its notebook. Bring the results back here at any time. Only the owner of the Mack repository can do this, with their GitHub account connected.
+      </p>
+      {error && <div className="notice notice-bad">{error}</div>}
+      {note && (
+        <div className="notice notice-ok">
+          {note.text}{" "}
+          {note.url && (
+            <button className="link" onClick={() => void api.openExternal(note.url!)}>
+              Open on GitHub <ExternalLink size={12} />
+            </button>
+          )}
+        </div>
+      )}
+      <div className="row gap-sm" style={{ flexWrap: "wrap" }}>
+        <label className="small">
+          Hours <input className="input" style={{ width: 64 }} type="number" min="0.25" max="5.5" step="0.25" value={hours} onChange={(e) => setHours(e.target.value)} />
+        </label>
+        <label className="small">
+          Budget $ <input className="input" style={{ width: 72 }} type="number" min="0.5" step="0.5" value={budget} onChange={(e) => setBudget(e.target.value)} />
+        </label>
+        <label className="small">
+          Thinking{" "}
+          <select className="input" value={effort} onChange={(e) => setEffort(e.target.value as "low" | "medium" | "high")}>
+            <option value="low">low</option>
+            <option value="medium">medium</option>
+            <option value="high">high</option>
+          </select>
+        </label>
+      </div>
+      <div className="row gap-sm">
+        <Button
+          icon={CloudUpload}
+          loading={busy === "send"}
+          disabled={!!busy}
+          title="Send the problem folder and this chat to GitHub and start a research session on them"
+          onClick={async () => {
+            setError("");
+            setNote(null);
+            setBusy("send");
+            try {
+              const r = await api.cloudSend(projectId, sessionId, { hours: Number(hours), budget: Number(budget), effort });
+              setNote({ text: `Handed off on branch ${r.branch}. The session starts in a minute; it opens a pull request when it stops.`, url: r.runs });
+            } catch (err) {
+              setError(errorText(err));
+            } finally {
+              setBusy("");
+            }
+          }}
+        >
+          Continue on GitHub
+        </Button>
+        <Button
+          icon={CloudDownload}
+          variant="ghost"
+          loading={busy === "pull"}
+          disabled={!!busy}
+          title="Bring the newest cloud notebook for this problem into its folder (files of the same name are replaced); its conversation opens as a new chat"
+          onClick={async () => {
+            setError("");
+            setNote(null);
+            setBusy("pull");
+            try {
+              const r = await api.cloudPull(projectId);
+              setNote({ text: `Brought ${r.files} file${r.files === 1 ? "" : "s"} back from ${r.from}${r.sessionId ? ", and its conversation as a new chat" : ""}.`, url: r.url });
+              onPulled(r.sessionId);
+            } catch (err) {
+              setError(errorText(err));
+            } finally {
+              setBusy("");
+            }
+          }}
+        >
+          Bring results back
+        </Button>
+      </div>
     </div>
   );
 }

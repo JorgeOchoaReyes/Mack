@@ -48,6 +48,9 @@ on:
       budget:
         description: Budget in USD for this session (it stops and saves when spent)
         default: "10"
+      from_branch:
+        description: "A handoff from the Mack app: the handoff/<problem>-<time> branch holding the problem's notebook (leave empty otherwise)"
+        default: ""
       parallel:
         description: Attempts at once (fewer holds less credit at a prepaid provider)
         type: choice
@@ -61,10 +64,26 @@ concurrency:
   group: research-${{ inputs.problem }}
 jobs:
   session:
+    # Only the repo's owner may start a session: it spends their model credit and writes to their repo.
+    if: github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
     runs-on: ubuntu-latest
     timeout-minutes: 355
     steps:
       - uses: actions/checkout@v4
+      # A handoff from the app: the problem's folder as the app sent it, on its handoff branch.
+      - name: Take the handoff
+        if: inputs.from_branch != ''
+        shell: bash
+        env:
+          IN_PROBLEM: ${{ inputs.problem }}
+          FROM: ${{ inputs.from_branch }}
+        run: |
+          [[ "$FROM" =~ ^handoff/[a-z0-9][a-z0-9-]*$ ]] || { echo "::error::from_branch must be a handoff/<problem>-<time> branch."; exit 1; }
+          [[ "$FROM" == "handoff/$IN_PROBLEM-"* ]] || { echo "::error::$FROM is not a handoff of $IN_PROBLEM."; exit 1; }
+          git fetch --depth=1 origin "$FROM"
+          rm -rf "research/$IN_PROBLEM"
+          git checkout FETCH_HEAD -- "research/$IN_PROBLEM"
+          echo "Took research/$IN_PROBLEM from $FROM."
       - uses: actions/setup-node@v4
         with:
           node-version: 22

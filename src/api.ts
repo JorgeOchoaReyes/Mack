@@ -124,6 +124,10 @@ export const api = {
   githubUse: (login: string) => m().githubUse(login) as Promise<GitHubStatus>,
   githubRemove: (login: string) => m().githubRemove(login) as Promise<GitHubStatus>,
   openPr: (projectId: string, sessionId: string | null, title: string) => m().openPr(projectId, sessionId, title) as Promise<PullRequest>,
+  /** Hand the problem and this chat to a research session on GitHub's machines (the repo owner only). */
+  cloudSend: (projectId: string, sessionId: string | null, o: { hours?: number; budget?: number; effort?: "low" | "medium" | "high" }) => m().cloudSend(projectId, sessionId, o) as Promise<{ branch: string; runs: string }>,
+  /** Bring the newest cloud results for the problem into its folder; their conversation comes back as a new chat. */
+  cloudPull: (projectId: string) => m().cloudPull(projectId) as Promise<{ from: string; url?: string; files: number; sessionId?: string }>,
   listPlugins: (sessionId: string) => m().listPlugins(sessionId),
   swarmRecords: (projectId: string, sessionId: string) => m().swarmRecords(projectId, sessionId) as Promise<{ id: string; records: SwarmRecord[] }[]>,
   feedbackDiagnostics: () => m().feedbackDiagnostics(),
