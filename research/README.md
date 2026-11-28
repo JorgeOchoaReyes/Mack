@@ -12,7 +12,19 @@ research/<slug>/
   Proof.lean     the goal proved, once a session proves it
 ```
 
-## How a session works
+## Two modes
+
+- **goal**: Mack proves `Goal.lean` with a proof method (`research` by default), as below.
+- **assistant**: give the problem **in words** (`problem.json`'s `goal`) and the research assistant
+  works on it in auto mode, as in the app: it reads the literature, writes Lean statements
+  (checking each and restating it in plain words), proves lemmas with proof runs or by hand, and
+  keeps a plan. Its notes, Lean files and plan live in `research/<slug>/notebook/`, and the
+  conversation carries over to the next session (`notebook/.mack/`). Only what a Lean verifier
+  accepted goes on the plan's **Proved** list, and CI verifies every statement and proof pair on it
+  again. On a cloud machine it has no shell, plugins or arbitrary HTTP, only its notebook, Lean,
+  the web and proof runs.
+
+## How a goal session works
 
 1. It starts from every lemma earlier sessions verified: each one is offered to every attempt.
 2. It works in rounds (with the `research` method: plans, a referee, attempts and splits in
@@ -30,5 +42,6 @@ Only what Lean accepts is progress. Plans and failed attempts are in each sessio
 
 ## Adding a problem
 
-Add `research/<slug>/problem.json` and `Goal.lean` (one `theorem … := by sorry`, with any
-definitions it needs above it) in a pull request; the check makes sure Lean accepts the statement.
+Add `research/<slug>/problem.json` (title and goal in words) in a pull request, and, for the
+goal mode, `Goal.lean` (one `theorem … := by sorry`, with any definitions it needs above it); the
+check makes sure Lean accepts the statement.

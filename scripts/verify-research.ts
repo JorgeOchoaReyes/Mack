@@ -13,7 +13,9 @@ import { join } from "node:path";
 import { checkFromRun } from "../core/lean/check";
 import { leanRunner } from "../core/lean/runner";
 import { describeRejection, pristineType, verifyText } from "../core/lean/verify";
-import { axiomsProbe, lemmaFileProblem, lemmasFile, RESEARCH_DIR, RESEARCH_FILES, type ResearchProgress } from "../core/research-store";
+import { axiomsProbe, lemmaFileProblem, lemmasFile, NOTEBOOK, RESEARCH_DIR, RESEARCH_FILES, type ResearchProgress } from "../core/research-store";
+import { readPlan } from "../core/chat/plan";
+import { confine } from "../core/chat/tools";
 
 const [workspace, ...given] = process.argv.slice(2);
 if (!workspace) {
@@ -28,7 +30,10 @@ async function check(dir: string): Promise<string | null> {
   if (!existsSync(dir)) return null; // Removed by this change.
   const extra = readdirSync(dir).filter((f) => !(RESEARCH_FILES as readonly string[]).includes(f));
   if (extra.length) return `unexpected files: ${extra.join(", ")} (a problem folder holds only ${RESEARCH_FILES.join(", ")})`;
-  for (const f of ["problem.json", "Goal.lean"]) if (!existsSync(join(dir, f))) return `missing ${f}`;
+  if (!existsSync(join(dir, "problem.json"))) return "missing problem.json";
+  const notebook = join(dir, NOTEBOOK);
+  // A problem given in words has a notebook and may have no Goal.lean; one given in Lean has a goal.
+  if (!existsSync(join(dir, "Goal.lean"))) return existsSync(notebook) ? checkNotebook(notebook) : "missing Goal.lean (or a notebook, for a problem given in words)";
   const goal = readFileSync(join(dir, "Goal.lean"), "utf8");
   if (!/\bsorry\b/.test(goal)) return "Goal.lean must state the theorem proved by `sorry`";
   const pristine = await pristineType(goal, run);
@@ -48,6 +53,28 @@ async function check(dir: string): Promise<string | null> {
   if (existsSync(join(dir, "Proof.lean"))) {
     const v = await verifyText(goal, pristine.type, readFileSync(join(dir, "Proof.lean"), "utf8"), run);
     if (!v.ok) return `Proof.lean does not prove Goal.lean: ${describeRejection(v.rejection)}`;
+  }
+  return existsSync(notebook) ? checkNotebook(notebook) : "";
+}
+
+/** Every result on the notebook's Proved list: its statement and proof files exist, and the strict verifier accepts the pair. */
+async function checkNotebook(notebook: string): Promise<string> {
+  const plan = await readPlan(notebook);
+  for (const p of plan.proved ?? []) {
+    if (!p.proof) return `${p.file} is on the Proved list without a proof file`;
+    let statement: string;
+    let proof: string;
+    try {
+      statement = readFileSync(await confine(notebook, p.file), "utf8");
+      proof = readFileSync(await confine(notebook, p.proof), "utf8");
+    } catch (e) {
+      return `${p.file}: ${(e as Error).message}`;
+    }
+    if (!/\bsorry\b/.test(statement)) return `${p.file} must state its theorem proved by \`sorry\``;
+    const pristine = await pristineType(statement, run);
+    if (!pristine.ok) return `${p.file} does not check: ${pristine.reason}`;
+    const v = await verifyText(statement, pristine.type, proof, run);
+    if (!v.ok) return `${p.proof} does not prove ${p.file}: ${describeRejection(v.rejection)}`;
   }
   return "";
 }

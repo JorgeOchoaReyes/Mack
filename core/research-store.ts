@@ -8,6 +8,10 @@
 //     Lemmas.lean    Goal.lean's preamble and every verified lemma, in order:
 //                    CI checks it with Lean (no errors, no sorry, standard axioms)
 //     Proof.lean     the goal proved, once a session proves it
+//     notebook/      the research assistant's own folder, when the problem is given in
+//                    words: its notes, Lean files and plan (notebook/.mack/plan.json),
+//                    whose Proved list is what a Lean verifier accepted; CI verifies each
+//                    statement and proof pair again
 //
 // Only what Lean accepts counts as progress; a session's plans and failed
 // attempts are in its traces, not here.
@@ -15,7 +19,9 @@
 import { extractStatement, forbiddenToken, theoremName } from "./lean/rules";
 
 export const RESEARCH_DIR = "research";
-export const RESEARCH_FILES = ["problem.json", "Goal.lean", "progress.json", "Lemmas.lean", "Proof.lean"] as const;
+export const RESEARCH_FILES = ["problem.json", "Goal.lean", "progress.json", "Lemmas.lean", "Proof.lean", "notebook"] as const;
+/** The research assistant's folder inside a problem folder (a words-mode session). */
+export const NOTEBOOK = "notebook";
 
 export type ResearchProblem = {
   slug: string;
@@ -107,10 +113,10 @@ export function lemmaFileProblem(file: string, names: string[], output: string, 
   return "";
 }
 
-/** A session's status in words, for the PR title and the site. */
-export function researchStatus(p: ResearchProgress): "solved" | "partial" | "open" {
+/** A session's status in words, for the PR title and the site; `proved` counts the notebook's verified results. */
+export function researchStatus(p: ResearchProgress, proved = 0): "solved" | "partial" | "open" {
   if (p.sessions.some((s) => s.outcome === "solved")) return "solved";
-  return p.lemmas.length ? "partial" : "open";
+  return p.lemmas.length || proved ? "partial" : "open";
 }
 
 /** A slug for a problem folder: lowercase words joined by hyphens. */
