@@ -24,6 +24,16 @@ research/<slug>/
   again. On a cloud machine it has no shell, plugins or arbitrary HTTP, only its notebook, Lean,
   the web and proof runs.
 
+## From the Mack app, and back
+
+In a problem's chat, **Cloud → Continue on GitHub** sends the problem folder (its Lean files,
+notes and plan) and the chat so far to a `handoff/<slug>-<time>` branch and starts an assistant
+session from it, with the app's provider and model. **Bring results back** writes the newest
+research pull request's notebook (or main's, once merged) into the folder, and its conversation
+opens as a new chat. Only the repository's owner can do either: the app checks the GitHub
+account, and the Research run and Official benchmark workflows refuse to run for anyone else.
+The app's GitHub token needs Contents and Actions write access on this repository.
+
 ## How a goal session works
 
 1. It starts from every lemma earlier sessions verified: each one is offered to every attempt.

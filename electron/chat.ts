@@ -17,6 +17,8 @@ import { proofPath, type ProofPath } from "../core/chat/path";
 import { listWalkthroughs, parseWalkthrough, proofHash, proofsHash, readWalkthrough, readWalkthroughById, saveWalkthrough, SHOWME_ALL_PROMPT, SHOWME_PROMPT, showmeAllRequest, showmeRequest, type StoredWalkthrough, type Walkthrough } from "../core/showme";
 import { listSkills, loadSkill, SKILL_DIR } from "../core/chat/skills";
 import { suggestNext, suggestTitle, type Transcript } from "../core/chat/suggestions";
+import { pullFromCloud, sendToCloud } from "../core/handoff";
+import { researchSlug } from "../core/research-store";
 import { confine, imageDataUrl, imageType, MAX_IMAGE_BYTES, pdfText, registerTools, SUB_AGENT_TOOLS, toolSpecs, truncate, type ToolCall } from "../core/chat/tools";
 import { changes, fileDiff, initRepo, isRepo } from "../core/git";
 import { openCommunityPr, openProjectPr, type PullRequest } from "../core/github";
@@ -998,6 +1000,54 @@ export function registerChat(d: Deps): ChatControl {
   }
   ipcMain.handle("github:pr", async (_e, projectId: string, sessionId: string | null, title: string) => openPr(projectId, sessionId ?? undefined, String(title).trim() || "Work from Mack"));
   ipcMain.handle("skills:list", async (_e, projectId: string) => listSkills(project(projectId).folder));
+
+  // --- Handoff to and from GitHub's machines (core/handoff.ts) ---------------
+
+  /** The problem's folder name in the Mack repo's research/, chosen once and kept in the project (.mack/cloud.json). */
+  const cloudSlug = (p: Project): string => {
+    const f = join(p.folder, ".mack", "cloud.json");
+    try {
+      const slug = (JSON.parse(readFileSync(f, "utf8")) as { slug?: string }).slug;
+      if (slug && /^[a-z0-9][a-z0-9-]*$/.test(slug)) return slug;
+    } catch {
+      // Not handed off before.
+    }
+    const slug = researchSlug(p.name) || `problem-${p.id}`;
+    mkdirSync(join(p.folder, ".mack"), { recursive: true });
+    writeFileSync(f, `${JSON.stringify({ slug }, null, 2)}\n`);
+    return slug;
+  };
+  const CLOUD_PROVIDERS = ["cheaperinference", "openrouter", "fireworks"] as const;
+  ipcMain.handle("cloud:send", async (_e, projectId: string, sessionId: string | null, o: { hours?: number; budget?: number; effort?: "low" | "medium" | "high" }) => {
+    const p = project(projectId);
+    const s = d.readSettings();
+    const provider = CLOUD_PROVIDERS.find((x) => x === s.provider);
+    if (!provider) throw new Error(`GitHub's machines have keys for ${CLOUD_PROVIDERS.join(", ")} only; choose one of them in Setup → Model.`);
+    const model = s.models[s.provider];
+    if (!model) throw new Error("Choose a model in Setup first.");
+    const sess = sessionId ? (loadSession(p.id, sessionId) ?? undefined) : undefined;
+    if (sess && live.has(sess.id)) throw new Error("Stop the chat's turn before handing it off.");
+    const plan = await planOf(p);
+    const firstAsk = sess?.messages.find((m) => m.role === "user" && (m.source ?? "person") === "person");
+    const goal = plan.goal || (firstAsk && firstAsk.role === "user" ? firstAsk.content.slice(0, 1500) : "") || p.name;
+    const effort = o.effort ?? (s.proofEffort === "low" || s.proofEffort === "medium" ? s.proofEffort : "high");
+    return sendToCloud({ token: await d.githubToken(), folder: p.folder, slug: cloudSlug(p), problem: { slug: cloudSlug(p), title: p.name, goal }, session: sess, settings: { provider, model, effort, hours: Number(o.hours) || 2, budget: Number(o.budget) || 5 } });
+  });
+  ipcMain.handle("cloud:pull", async (_e, projectId: string) => {
+    const p = project(projectId);
+    const got = await pullFromCloud({ token: await d.githubToken(), folder: p.folder, slug: cloudSlug(p) });
+    // The plan came with the files: read it again and show it.
+    plans.delete(p.id);
+    const plan = await planOf(p);
+    send({ sessionId: "", plan: shown(p, plan), projectId: p.id });
+    let sessionId: string | undefined;
+    if (got.session?.messages?.length) {
+      const session: ChatSession = { ...got.session, id: `s${Date.now().toString(36)}`, projectId: p.id, title: `From GitHub: ${p.name}`.slice(0, 60), auto: false, updatedAt: Date.now() };
+      saveSession(session);
+      sessionId = session.id;
+    }
+    return { from: got.from, url: got.url, files: got.files.length, sessionId };
+  });
 
   // Reminders survive a restart: schedule what is still pending.
   for (const p of projects()) for (const r of readReminders(p.id)) schedule(p.id, r);

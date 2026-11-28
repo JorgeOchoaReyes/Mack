@@ -92,7 +92,7 @@ concurrency:
 jobs:
   plan:
     # Official runs are the owner's to make.
-    if: github.actor == github.repository_owner
+    if: github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
     runs-on: ubuntu-latest
     outputs:
       parts: ${{ steps.plan.outputs.parts }}
