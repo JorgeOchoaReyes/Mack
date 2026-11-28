@@ -42,6 +42,8 @@ export type BenchHost = {
   scratch(...parts: string[]): string;
   /** Each attempt in full (the whole thinking and reply, uncut), for runs that publish their traces. */
   trace?(line: TraceLine): void;
+  /** A helper lemma Lean verified on the way (research keeps them for later rounds), with its full source. */
+  lemma?(name: string, source: string): void;
 };
 
 /** One attempt in full, as published with an official run's traces: nothing cut. */
@@ -161,7 +163,10 @@ export async function attemptProof(
       onEvent: (e) => {
         if (e.type === "round") options.onEvent({ type: "status", message: `Research round ${e.round} of ${e.of}: ${e.attempts} attempts.` });
         else if (e.type === "plans") options.onEvent({ type: "idea", text: `Round ${e.round} plans (kept: ${e.kept.map((k) => k + 1).join(", ") || "none"}):\n\n${e.plans.map((p, i) => `PLAN ${i + 1}:\n${p}`).join("\n\n")}${e.critique ? `\n\nReferee:\n${e.critique}` : ""}` });
-        else if (e.type === "lemma") options.onEvent({ type: "status", message: `Verified lemma kept for the problem: ${e.name}` });
+        else if (e.type === "lemma") {
+          host.lemma?.(e.name, e.source);
+          options.onEvent({ type: "status", message: `Verified lemma kept for the problem: ${e.name}` });
+        }
         else options.onEvent(e);
       },
     });
@@ -342,7 +347,8 @@ export async function benchOne(host: BenchHost, s: Settings, p: { id: string; so
     });
   } else {
     // Lemmas this run proved on earlier problems, the ones related to this statement.
-    const offered = bench.config.lemmaPool ? relevantLemmas(pool, p.source) : [];
+    // Research builds on all it has proved so far (a later lemma may use an earlier one); a benchmark offers only the related few.
+    const offered = bench.config.lemmaPool ? (method === "research" ? pool.slice(-40) : relevantLemmas(pool, p.source)) : [];
     if (offered.length) trace(`Offered ${offered.length} lemma${offered.length === 1 ? "" : "s"} proved earlier in this run: ${offered.map((l) => /^(?:private\s+)?(?:theorem|lemma)\s+(\S+)/.exec(l.source)?.[1] ?? "?").join(", ")}`);
     // Never the person's own past proofs as examples: they are private, so no one else could reproduce the run.
     await attemptProof(host, passk ? passkSettings(s) : { ...s, reuseProofs: false }, proofMode, p.source, {

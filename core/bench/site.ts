@@ -5,6 +5,7 @@
 // with its settings, its failures by reason and every problem's result.
 // Pure functions of the runs, so the page is the same wherever it is built.
 
+import { researchStatus, type ResearchProblem, type ResearchProgress } from "../research-store";
 import { tooManyModelErrors, attemptKinds, BENCH_BASICS, BENCH_SETS, problemInWords, problemOrigin, protocolLabel, protocolOf, LOG_LIMITS, WITHIN, harnessLabel, METHOD_LABELS, MODEL_ERROR_LIMIT, modelCalls, servedOthers, thinkingReturned, FAILURES, failureBreakdown, publishedScore, RECENT_SET, RECENT_YEARS, runMetrics, solvedWithin, summarize, timelineOf, topErrors, tracesUrl, type AttemptLog, type BenchResult, type BenchRun } from "./bench";
 
 /** A run as shared: its folder in the repo, who shared it and from which Mack. */
@@ -180,6 +181,10 @@ tr.first .rank { color: var(--accent-text); }
 .pill { display: inline-block; padding: 2px 9px; border-radius: 99px; font-size: 11.5px; font-weight: 650; background: var(--bar); color: var(--muted); }
 .pill.best { background: var(--accent-soft); color: var(--accent-text); }
 .pill.omh { background: var(--ok-soft); color: var(--ok); }
+.pill.ok { background: var(--ok-soft); color: var(--ok); }
+.pill.warn { background: var(--accent-soft); color: var(--accent-text); }
+a.link-card { display: block; color: inherit; text-decoration: none; margin-bottom: 14px; }
+a.link-card:hover { border-color: var(--accent); }
 .stats { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin: 16px 0; }
 .stat b { display: block; font-size: 24px; font-variant-numeric: tabular-nums; }
 .why { display: grid; grid-template-columns: minmax(120px, 200px) 1fr minmax(36px, auto); gap: 12px; align-items: center; margin: 7px 0; font-size: 13.5px; }
@@ -284,6 +289,7 @@ ${head}
 <nav class="links">
 <a href="${root}index.html#leaderboard">Leaderboard</a>
 <a href="${root}methodology.html">Methodology</a>
+<a href="${root}research.html">Research</a>
 <a href="${esc(repo)}">GitHub</a>
 <a class="btn primary" href="${RELEASES}">Download Mack</a>
 </nav>
@@ -1038,8 +1044,63 @@ ${failures}
 const hasPage = (x: BenchResult) => !!(x.log?.length || x.timeline?.length || x.proof);
 
 /** Every page of the site, by path. */
-export function buildSite(runs: SharedRun[], repo: string): Record<string, string> {
-  const files: Record<string, string> = { "index.html": indexPage(runs, repo), "methodology.html": methodologyPage(repo) };
+/** A research problem as published: its folder's problem, goal statement and progress (core/research-store.ts). */
+export type SharedResearch = { problem: ResearchProblem; goal: string; progress: ResearchProgress; proof?: string };
+
+const STATUS_LABEL = { solved: "Solved", partial: "Partial results", open: "Open" } as const;
+
+/** The research overview: one card per problem, with its status and what Lean has verified so far. */
+export function researchPage(items: SharedResearch[], repo: string): string {
+  const cards = items
+    .map(({ problem, progress }) => {
+      const status = researchStatus(progress);
+      const spent = progress.sessions.reduce((s, x) => s + x.usd, 0);
+      const hours = progress.sessions.reduce((s, x) => s + x.ms, 0) / 3600_000;
+      return `<a class="card link-card" href="research/${esc(problem.slug)}.html"><h3>${esc(problem.title)} <span class="pill ${status === "solved" ? "ok" : status === "partial" ? "warn" : ""}">${STATUS_LABEL[status]}</span></h3>
+<p class="muted">${esc(problem.goal.slice(0, 260))}${problem.goal.length > 260 ? "…" : ""}</p>
+<div class="kpis">${kpi(String(progress.lemmas.length), "lemmas verified")}${kpi(String(progress.sessions.length), "sessions")}${kpi(`${hours.toFixed(1)} h`, "worked")}${kpi(usd(spent), "spent")}</div></a>`;
+    })
+    .join("\n");
+  return page(
+    "Research: Mack benchmark",
+    `<section class="hero compact"><h1>Research</h1>
+<p class="muted">Long-running work on hard and open problems, in sessions on GitHub's machines. Only what Lean verified counts: every lemma here was checked again by CI, with no <code>sorry</code> and only the standard axioms.</p></section>
+<section class="reveal">${cards || '<p class="muted">No research problems yet.</p>'}</section>
+<p class="note">How it works and how to add a problem: <a href="${esc(repo)}/tree/main/research">research/README.md</a>.</p>`,
+    "",
+    repo,
+  );
+}
+
+/** One research problem: the goal in words and in Lean, every verified lemma, and every session. */
+export function researchProblemPage(item: SharedResearch, repo: string): string {
+  const { problem, goal, progress, proof } = item;
+  const status = researchStatus(progress);
+  const lemmas = progress.lemmas
+    .map((l, i) => `<details${i < 3 ? " open" : ""} id="${esc(l.name)}"><summary><code>${esc(l.name)}</code> <span class="muted">· session ${esc(l.session)} · ${esc(l.at.slice(0, 10))}</span></summary><pre>${esc(l.source)}</pre></details>`)
+    .join("\n");
+  const sessions = [...progress.sessions]
+    .reverse()
+    .map((s) => `<tr><td>${esc(s.at.slice(0, 16).replace("T", " "))}</td><td>${esc(s.method)}</td><td>${esc(s.model)}${s.effort ? ` <span class="muted">${esc(s.effort)}</span>` : ""}</td><td>${s.attempts}${s.modelErrors ? ` <span class="bad">(${s.modelErrors} failed calls)</span>` : ""}</td><td>${Math.round(s.ms / 60000)} min</td><td>${usd(s.usd)}</td><td>${s.newLemmas.length}</td><td class="wrap">${esc(s.outcome)}${s.url ? ` · <a href="${esc(s.url)}">run</a>` : ""}</td></tr>`)
+    .join("\n");
+  return page(
+    `${problem.title}: research · Mack benchmark`,
+    `<p class="crumbs"><a href="../research.html">Research</a> / ${esc(problem.title)}</p>
+<section class="hero compact" style="padding:14px 0 4px"><h1 style="font-size:30px">${esc(problem.title)} <span class="pill ${status === "solved" ? "ok" : status === "partial" ? "warn" : ""}">${STATUS_LABEL[status]}</span></h1>
+<p>${esc(problem.goal)}</p>
+${problem.sources?.length ? `<p class="small muted">Sources: ${problem.sources.map((s) => (/^https?:/.test(s) ? `<a href="${esc(s)}">${esc(s)}</a>` : esc(s))).join(" · ")}</p>` : ""}</section>
+<section class="reveal"><h2>The goal in Lean</h2><div class="card"><pre>${esc(goal)}</pre>${proof ? `<p class="ok">Proved: <a href="${esc(repo)}/blob/main/research/${esc(problem.slug)}/Proof.lean">Proof.lean</a></p>` : ""}</div></section>
+<section class="reveal"><h2>Verified by Lean (${progress.lemmas.length})</h2>${lemmas || '<p class="muted">Nothing verified yet.</p>'}
+<p class="note">All of them together: <a href="${esc(repo)}/blob/main/research/${esc(problem.slug)}/Lemmas.lean">Lemmas.lean</a>, re-checked by CI before every merge.</p></section>
+<section class="reveal"><h2>Sessions</h2><div class="scroll"><table><thead><tr><th>Started</th><th>Method</th><th>Model</th><th>Attempts</th><th>Time</th><th>Cost</th><th>New lemmas</th><th>Outcome</th></tr></thead><tbody>${sessions || '<tr><td colspan="8" class="muted">No sessions yet.</td></tr>'}</tbody></table></div></section>`,
+    "../",
+    repo,
+  );
+}
+
+export function buildSite(runs: SharedRun[], repo: string, research: SharedResearch[] = []): Record<string, string> {
+  const files: Record<string, string> = { "index.html": indexPage(runs, repo), "methodology.html": methodologyPage(repo), "research.html": researchPage(research, repo) };
+  for (const r of research) files[`research/${r.problem.slug}.html`] = researchProblemPage(r, repo);
   for (const slug of new Set(runs.map((r) => modelSlug(r)))) files[`models/${slug}.html`] = modelPage(slug, runs, repo);
   for (const r of runs) {
     files[`runs/${r.folder}.html`] = runPage(r, repo);

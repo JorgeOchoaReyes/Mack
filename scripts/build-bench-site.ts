@@ -6,7 +6,8 @@
 import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { BENCH_SHARE_DIR } from "../core/bench/bench";
-import { buildSite, withAttempts, type SharedRun } from "../core/bench/site";
+import { buildSite, withAttempts, type SharedResearch, type SharedRun } from "../core/bench/site";
+import { emptyProgress, RESEARCH_DIR, type ResearchProblem, type ResearchProgress } from "../core/research-store";
 
 const out = process.argv[2] ?? "_site";
 const repo = `https://github.com/${process.env.GITHUB_REPOSITORY ?? "JorgeOchoaReyes/Mack"}`;
@@ -27,7 +28,24 @@ if (existsSync(BENCH_SHARE_DIR)) {
   }
 }
 
-const files = buildSite(runs, repo);
+// Research problems (research/<slug>/): what main holds has passed the Research progress check.
+const research: SharedResearch[] = [];
+if (existsSync(RESEARCH_DIR)) {
+  for (const slug of readdirSync(RESEARCH_DIR)) {
+    const dir = join(RESEARCH_DIR, slug);
+    if (!statSync(dir).isDirectory()) continue;
+    try {
+      const problem = JSON.parse(readFileSync(join(dir, "problem.json"), "utf8")) as ResearchProblem;
+      const progress = existsSync(join(dir, "progress.json")) ? (JSON.parse(readFileSync(join(dir, "progress.json"), "utf8")) as ResearchProgress) : emptyProgress();
+      const proof = existsSync(join(dir, "Proof.lean")) ? readFileSync(join(dir, "Proof.lean"), "utf8") : undefined;
+      research.push({ problem: { ...problem, slug }, goal: readFileSync(join(dir, "Goal.lean"), "utf8"), progress, ...(proof ? { proof } : {}) });
+    } catch (e) {
+      console.warn(`skipping ${dir}: ${(e as Error).message}`);
+    }
+  }
+}
+
+const files = buildSite(runs, repo, research);
 for (const [path, html] of Object.entries(files)) {
   const file = join(out, path);
   mkdirSync(dirname(file), { recursive: true });
@@ -35,4 +53,4 @@ for (const [path, html] of Object.entries(files)) {
 }
 // GitHub Pages serves the files as they are, without Jekyll.
 writeFileSync(join(out, ".nojekyll"), "");
-console.log(`built ${Object.keys(files).length} pages from ${runs.length} runs into ${out}`);
+console.log(`built ${Object.keys(files).length} pages from ${runs.length} runs and ${research.length} research problems into ${out}`);

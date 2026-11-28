@@ -68,7 +68,7 @@ describe("the benchmark site", () => {
     );
     // Each run has a page, and each problem with an attempt log has its own.
     // Each run has a page, each problem with attempts, steps or a proof has its own, and so does each model setup.
-    expect(Object.keys(site).sort()).toEqual(["index.html", "methodology.html", "models/big-prover-a-prover-b.html", "runs/a-run.html", ...run.results.map((r) => `runs/a-run/${r.id}.html`).sort(), "runs/b-run.html", ...run.results.map((r) => `runs/b-run/${r.id}.html`)].sort());
+    expect(Object.keys(site).sort()).toEqual(["index.html", "methodology.html", "models/big-prover-a-prover-b.html", "research.html", "runs/a-run.html", ...run.results.map((r) => `runs/a-run/${r.id}.html`).sort(), "runs/b-run.html", ...run.results.map((r) => `runs/b-run/${r.id}.html`)].sort());
     const index = site["index.html"];
     expect(index.indexOf("runs/a-run.html")).toBeLessThan(index.indexOf("runs/b-run.html"));
     // Two runs of the same two problems share one table, ranked against each other.
