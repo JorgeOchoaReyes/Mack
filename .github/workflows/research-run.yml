@@ -1,0 +1,151 @@
+# One research session on a problem in research/<slug>/ (see research/README.md), on a
+# GitHub machine, in the background. It starts from every lemma earlier sessions
+# verified, works until the goal is proved, the budget is spent or its time is up
+# (it stops itself well before the job's limit), and saves each lemma Lean verifies
+# the moment it is found. The session is then opened as a pull request with what
+# it proved; CI re-checks it with Lean, and merging it is what the next session
+# picks up from.
+name: Research run
+run-name: "Research · ${{ inputs.problem }} · ${{ inputs.method }} · ${{ (inputs.model == 'custom' && inputs.custom_model || inputs.model) }}"
+on:
+  workflow_dispatch:
+    inputs:
+      problem:
+        description: Problem folder in research/ (e.g. odd-perfect-numbers)
+        required: true
+        default: odd-perfect-numbers
+      method:
+        description: "research: plans, a referee, attempts and splits in parallel, and a growing lemma library (best for hard problems)"
+        type: choice
+        options: [research, decompose, search, ultramath, single]
+        default: research
+      provider:
+        description: Provider
+        type: choice
+        options: [cheaperinference, openrouter, fireworks]
+        default: cheaperinference
+      model:
+        description: Model (pick "custom" to type any other id below)
+        type: choice
+        options: [deepseek-v4.1-flash, gpt-6.1-sol, claude-opus-5.5, custom]
+        default: deepseek-v4.1-flash
+      custom_model:
+        description: Custom model id, as the provider names it (used when Model is "custom")
+        default: ""
+      effort:
+        description: Thinking level, sent with every request
+        type: choice
+        options: [low, medium, high]
+        default: high
+      hours:
+        description: Hours to work before stopping to save (at most 5.5; the job's own limit is 6)
+        default: "5"
+      budget:
+        description: Budget in USD for this session (it stops and saves when spent)
+        default: "10"
+      parallel:
+        description: Attempts at once (fewer holds less credit at a prepaid provider)
+        type: choice
+        options: ["4", "2", "8", "1"]
+        default: "4"
+permissions:
+  contents: write
+  pull-requests: write
+concurrency:
+  # One session per problem at a time: two would each start from the same lemmas and race to save.
+  group: research-${{ inputs.problem }}
+jobs:
+  session:
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check the inputs
+        shell: bash
+        env:
+          IN_PROBLEM: ${{ inputs.problem }}
+          IN_MODEL: ${{ (inputs.model == 'custom' && inputs.custom_model || inputs.model) }}
+          IN_HOURS: ${{ inputs.hours }}
+        run: |
+          [[ "$IN_PROBLEM" =~ ^[a-z0-9][a-z0-9-]*$ ]] || { echo "::error::Problem must be a folder name like odd-perfect-numbers."; exit 1; }
+          [ -f "research/$IN_PROBLEM/Goal.lean" ] || { echo "::error::research/$IN_PROBLEM/Goal.lean does not exist."; exit 1; }
+          if [ -z "$IN_MODEL" ] || [ "$IN_MODEL" = custom ]; then echo "::error::Model is \"custom\" but no custom model id was given."; exit 1; fi
+          awk -v h="$IN_HOURS" 'BEGIN { exit !(h > 0 && h <= 5.5) }' || { echo "::error::Hours must be more than 0 and at most 5.5."; exit 1; }
+      - name: Install elan
+        shell: bash
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache@v4
+        with:
+          path: community/lean/.lake
+          key: community-lake-${{ hashFiles('community/lean/lake-manifest.json', 'community/lean/lean-toolchain') }}
+      - name: Mathlib
+        working-directory: community/lean
+        run: |
+          lake exe cache get
+          lake build Mathlib
+      - name: Lean REPL (as Mack's setup builds it)
+        shell: bash
+        run: |
+          tag=$(cut -d: -f2 community/lean/lean-toolchain)
+          git clone --depth 1 --branch "$tag" https://github.com/leanprover-community/repl community/lean/.mack/repl
+          (cd community/lean/.mack/repl && lake build)
+      - run: npm ci
+      - run: npx tsc -p tsconfig.electron.json
+      - name: Work on the problem
+        id: research
+        shell: bash
+        # Inputs reach the command only as environment variables, never as code.
+        env:
+          IN_PROBLEM: ${{ inputs.problem }}
+          IN_METHOD: ${{ inputs.method }}
+          IN_PROVIDER: ${{ inputs.provider }}
+          IN_MODEL: ${{ (inputs.model == 'custom' && inputs.custom_model || inputs.model) }}
+          IN_EFFORT: ${{ inputs.effort }}
+          IN_HOURS: ${{ inputs.hours }}
+          IN_BUDGET: ${{ inputs.budget }}
+          IN_PARALLEL: ${{ inputs.parallel }}
+          RUN_URL: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}
+          FIREWORKS_API_KEY: ${{ secrets.FIREWORKS_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          CHEAPER_INFERENCE_API_KEY: ${{ secrets.CHEAPER_INFERENCE_API_KEY }}
+        run: |
+          node dist-electron/scripts/run-research.js \
+            --problem "$IN_PROBLEM" --method "$IN_METHOD" --provider "$IN_PROVIDER" --model "$IN_MODEL" --effort "$IN_EFFORT" \
+            --hours "$IN_HOURS" --budget "$IN_BUDGET" --parallel "$IN_PARALLEL" --run-url "$RUN_URL" \
+            --workspace "$PWD/community/lean" --lean-processes 2 --scratch "$RUNNER_TEMP/mack-research" --platform "GitHub Actions ubuntu-latest"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: research-traces
+          path: ${{ runner.temp }}/mack-research/traces.jsonl
+          if-no-files-found: ignore
+      # Always, even after a failure or a cancel: whatever Lean verified is already on disk, and is kept.
+      - name: Open the session as a pull request
+        if: always()
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.MACK_BENCH_TOKEN || github.token }}
+          IN_PROBLEM: ${{ inputs.problem }}
+          TITLE: ${{ steps.research.outputs.title }}
+        run: |
+          if [ -z "$(git status --porcelain -- "research/$IN_PROBLEM")" ]; then echo "Nothing to save."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          title="${TITLE:-Research: $IN_PROBLEM (session ${{ github.run_id }})}"
+          branch="research/$IN_PROBLEM-${{ github.run_id }}"
+          # On today's main, as benchmark results are: main may have moved during a long session.
+          cp -r "research/$IN_PROBLEM" "$RUNNER_TEMP/saved"
+          git fetch --depth=1 origin main
+          git checkout -f -b "$branch" FETCH_HEAD
+          rm -rf "research/$IN_PROBLEM" && mkdir -p research && cp -r "$RUNNER_TEMP/saved" "research/$IN_PROBLEM"
+          git add "research/$IN_PROBLEM"
+          git commit -m "$title"
+          git push origin "$branch"
+          body="One research session on \`research/$IN_PROBLEM\`: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}. The *Research progress* check re-verifies every lemma with Lean. Merge it to publish the progress and to have the next session start from it."
+          url=$(gh pr create --base main --head "$branch" --title "$title" --body "$body") || { echo "::error::Pushed $branch but could not open the pull request (add MACK_BENCH_TOKEN)."; exit 1; }
+          echo "### Pull request: $url" >> "$GITHUB_STEP_SUMMARY"

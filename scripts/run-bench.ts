@@ -10,19 +10,15 @@
 // written in full to traces-<shard>.jsonl, for the run's published traces. With --shard i --shards n it runs
 // only its share of the sample and writes shard-<i>.json for merge-bench.js.
 
-import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { maskSecrets } from "../core/secrets";
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import { join } from "node:path";
 import { benchSet, harnessOf, pickSample, runBench, shardOf, type BenchMethod, type BenchRun, type BenchShard } from "../core/bench/bench";
 import { finishRun, jobSummary } from "./bench-finish";
 import { runSummary } from "../core/bench/summary";
-import { hasRepl, replPool, splitHeader, type ReplPool } from "../core/lean/repl";
-import { analyzeSketch } from "../core/lean/sketch";
-import { setLeanSlots, splitBudget } from "../core/lean/runner";
+import { hasRepl } from "../core/lean/repl";
 import { lakeVersion } from "../core/lean/toolchain";
-import { describePremises, MathlibIndex, mathlibRev, mathlibSource, nameHints, premises, renameFor } from "../core/lean/mathlib-index";
-import { extractStatement } from "../core/lean/rules";
+import { mathlibRev } from "../core/lean/mathlib-index";
 import { OpenAICompatibleProvider } from "../core/model/openai-compatible";
 import { PROVIDERS, providerInfo, type ProviderId } from "../core/model/providers";
 import { ASSUMED_PRICE } from "../core/model/metered";
@@ -31,7 +27,8 @@ import { DEFAULT_LIMITS } from "../core/search/tree";
 import { DEFAULT_ULTRAMATH } from "../core/ultramath/swarm";
 import { UPSTREAM } from "../core/upstream";
 import type { Lemma } from "../core/prepare";
-import { benchOne, parallelOf, PASSK_MAX_TOKENS, passkParallel, passkSettings, proverModels, type BenchHost } from "../electron/bench-run";
+import { cloudHost, keyOf } from "./cloud-host";
+import { benchOne, parallelOf, PASSK_MAX_TOKENS, passkParallel, passkSettings, proverModels } from "../electron/bench-run";
 import { PROOF_TEMPERATURE } from "../core/prove";
 import type { Settings } from "../electron/main";
 
@@ -72,7 +69,6 @@ if (a.official && !["low", "medium", "high"].includes(effort)) fail(`--effort mu
 const workspace = a.workspace || fail("--workspace (a Lean project with Mathlib) is required");
 const scratchRoot = a.scratch || join(os.tmpdir(), "mack-bench");
 
-const keyOf = (id: ProviderId) => process.env[providerInfo(id).keyEnv] ?? "";
 for (const id of new Set([provider, ...(a.prover ? [proverProvider] : [])])) if (providerInfo(id).keyRequired && !keyOf(id)) fail(`${providerInfo(id).keyEnv} is not set: the ${providerInfo(id).label} API key.`);
 
 const agentSettings: Settings = {
@@ -125,41 +121,7 @@ const agentSettings: Settings = {
 // A pass@k problem's samples are independent: several run at once unless --parallel says otherwise, so long runs fit in a machine's 6 hours.
 const s: Settings = passk ? { ...passkSettings(agentSettings), parallelAttempts: a.parallel ? agentSettings.parallelAttempts : passkParallel(agentSettings.maxAttempts) } : agentSettings;
 
-// Mathlib's index (premises and name repair), built once per run in the scratch folder.
-const index = mathlibSource(workspace) ? new MathlibIndex(workspace, join(scratchRoot, "mathlib-index.json")) : undefined;
-let pool: ReplPool | undefined;
-
-const host: BenchHost = {
-  makeProvider: (st, id) => {
-    const info = providerInfo(id);
-    return new OpenAICompatibleProvider(info.label, info.baseUrl ?? st[info.endpointSetting ?? "customBaseUrl"], keyOf(id), {
-      extraHeaders: { ...info.headers, ...(id === "openrouter" ? { "HTTP-Referer": "https://github.com/JorgeOchoaReyes/Mack", "X-Title": "Mack" } : {}) },
-      reasoning: id === "openrouter" ? "openrouter" : "openai",
-      prices: info.prices,
-    });
-  },
-  quickCheck: (st, size) => {
-    // As in the app: every Lean process holds Mathlib, so REPLs and fresh runs share one budget.
-    const { repls, fresh } = splitBudget(Math.max(1, st.maxLeanProcesses), size);
-    setLeanSlots(fresh);
-    if (!repls || !st.useRepl || !hasRepl(workspace)) return undefined;
-    pool ??= replPool({ workspace, size: repls, timeoutMs: st.timeoutMs });
-    return pool.check;
-  },
-  replPool: () => pool,
-  sketchFor: (frozen) => (pool ? (file) => pool!.session(splitHeader(file).header, (session) => analyzeSketch(session, frozen, file)) : undefined),
-  mathlibHints: async (names) => (index && names.length ? nameHints(await index.load(), names) : ""),
-  mathlibRenames: async (names) => {
-    if (!index || !names.length) return {};
-    const decls = await index.load();
-    return Object.fromEntries(names.map((n) => [n, renameFor(decls, n)] as const).filter((x): x is [string, string] => !!x[1]));
-  },
-  premisesFor: async (_st, frozen) => (index ? describePremises(premises(await index.load(), extractStatement(frozen) ?? frozen)) : ""),
-  examples: () => "",
-  scratch: (...parts) => join(scratchRoot, ...parts),
-  // Every attempt in full, uncut, for the run's published traces (anything that looks like a key masked).
-  trace: (line) => appendFileSync(join(scratchRoot, `traces-${Number(a.shard) || 0}.jsonl`), `${maskSecrets(JSON.stringify(line))}\n`),
-};
+const { host, stop: stopLean } = cloudHost({ workspace, scratchRoot, traceFile: join(scratchRoot, `traces-${Number(a.shard) || 0}.jsonl`) });
 
 void (async () => {
   mkdirSync(scratchRoot, { recursive: true });
@@ -237,7 +199,7 @@ void (async () => {
     },
     proveOne: (p, signal) => benchOne(host, s, p, run, signal, () => undefined, lemmaPool),
   });
-  pool?.stop();
+  stopLean();
 
   // A machine of a split run (the workflow always says which, even when there is only one) leaves its part for merge-bench.
   if (shards > 1 || a.shard !== undefined) {

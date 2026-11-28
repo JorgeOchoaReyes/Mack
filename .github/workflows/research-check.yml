@@ -1,0 +1,68 @@
+# Checks research progress (research/<slug>/, core/research-store.ts) with Lean
+# before it merges: Goal.lean states a theorem Lean accepts, Lemmas.lean is
+# exactly its preamble and progress.json's lemmas and checks with no errors, no
+# sorry and only the standard axioms, and Proof.lean (once there) proves the goal
+# exactly. Only what passes is published on the site's Research page.
+name: Research progress
+on:
+  pull_request:
+    paths: ["research/**", "scripts/verify-research.ts", "core/research-store.ts", "core/lean/**"]
+  push:
+    branches: [main]
+    paths: ["research/**"]
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Problems this change touches
+        id: problems
+        shell: bash
+        run: |
+          if [ "${{ github.event_name }}" = "pull_request" ]; then
+            base="origin/${{ github.base_ref }}"
+            dirs=$(git diff --name-only "$base"...HEAD -- research | awk -F/ 'NF>=3 {print $1"/"$2}' | sort -u | tr '\n' ' ')
+            echo "dirs=$dirs" >> "$GITHUB_OUTPUT"
+            if git diff --name-only "$base"...HEAD | grep -qE '^(core/lean/|community/lean/|scripts/verify-research.ts|core/research-store.ts)'; then echo "all=1" >> "$GITHUB_OUTPUT"; fi
+          else
+            echo "all=1" >> "$GITHUB_OUTPUT"
+          fi
+      - name: Install elan
+        shell: bash
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache@v4
+        with:
+          path: community/lean/.lake
+          key: community-lake-${{ hashFiles('community/lean/lake-manifest.json', 'community/lean/lean-toolchain') }}
+      - name: Mathlib
+        working-directory: community/lean
+        run: |
+          lake exe cache get
+          lake build Mathlib
+      - run: npm ci
+      - run: npx tsc -p tsconfig.electron.json
+      - name: Check with Lean
+        shell: bash
+        env:
+          DIRS: ${{ steps.problems.outputs.dirs }}
+          ALL: ${{ steps.problems.outputs.all }}
+        run: |
+          if [ -n "$ALL" ]; then
+            node dist-electron/scripts/verify-research.js community/lean
+          elif [ -n "$DIRS" ]; then
+            # shellcheck disable=SC2086
+            node dist-electron/scripts/verify-research.js community/lean $DIRS
+          else
+            echo "No research problems changed."
+          fi

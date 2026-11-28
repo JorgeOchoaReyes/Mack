@@ -1,0 +1,9 @@
+{
+  "slug": "odd-perfect-numbers",
+  "title": "Odd perfect numbers",
+  "goal": "Whether an odd perfect number exists is open. Work towards the known partial results, each formalized and proved in Lean: first Euler's theorem (an odd perfect number is p^k·m² with p prime, p ≡ k ≡ 1 mod 4 and p ∤ m), then results such as: it is not divisible by 105, and it has at least three distinct prime factors.",
+  "sources": [
+    "https://en.wikipedia.org/wiki/Perfect_number#Odd_perfect_numbers",
+    "L. Euler, Tractatus de numerorum doctrina (1849), on the form of odd perfect numbers"
+  ]
+}
