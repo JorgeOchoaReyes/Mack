@@ -88,6 +88,7 @@ const api = {
   checkTools: () => ipcRenderer.invoke("chat:checkTools"),
   writePaper: (projectId: string) => ipcRenderer.invoke("paper:write", projectId),
   openPaper: (projectId: string, path: string) => ipcRenderer.invoke("paper:open", projectId, path),
+  listPapers: (projectId: string) => ipcRenderer.invoke("paper:list", projectId),
   cloudSend: (projectId: string, sessionId: string | null, o: { hours?: number; budget?: number; effort?: string }) => ipcRenderer.invoke("cloud:send", projectId, sessionId, o),
   cloudPull: (projectId: string) => ipcRenderer.invoke("cloud:pull", projectId),
   swarmRecords: (projectId: string, sessionId: string) => ipcRenderer.invoke("swarms:records", projectId, sessionId),

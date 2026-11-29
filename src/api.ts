@@ -5,6 +5,8 @@ import type { ProveEvent } from "../core/prove";
 import type { ProviderId } from "../core/model/providers";
 import type { ChatEvent, ChatSession, StoredMessage, ToolOutcome } from "../core/chat/agent";
 import type { ToolSpec } from "../core/chat/tools";
+import type { PaperInfo } from "../core/paper";
+export type { PaperInfo };
 import type { Plan, PlanStep, Proved, StepKind, StepStatus, StepVia } from "../core/chat/plan";
 import type { PathStep, ProofPath } from "../core/chat/path";
 import type { MapNode, ProblemOutline, StoredWalkthrough, Visual, WalkStep, Walkthrough, WalkthroughSummary } from "../core/showme";
@@ -134,6 +136,8 @@ export const api = {
   writePaper: (projectId: string) =>
     m().writePaper(projectId) as Promise<{ tex: string; pdf?: string; engine?: string; buildError?: string; title: string; results: number; unmentioned: string[]; usd: number }>,
   openPaper: (projectId: string, path: string) => m().openPaper(projectId, path) as Promise<void>,
+  /** The papers in this problem's paper/ folder, newest first. */
+  listPapers: (projectId: string) => m().listPapers(projectId) as Promise<PaperInfo[]>,
   /** Hand the problem and this chat to a research session on GitHub's machines (the repo owner only). */
   cloudSend: (projectId: string, sessionId: string | null, o: { hours?: number; budget?: number; effort?: "low" | "medium" | "high" }) => m().cloudSend(projectId, sessionId, o) as Promise<{ branch: string; runs: string }>,
   /** Bring the newest cloud results for the problem into its folder; their conversation comes back as a new chat. */

@@ -1,4 +1,4 @@
-import { BookOpen, CircleDollarSign, Clapperboard, Download, FlaskConical, Gauge, Lightbulb, PanelLeftClose, PanelLeftOpen, Rows3, Search, GitCompare, History, MessagesSquare, Settings as SettingsIcon, Wrench, X } from "lucide-react";
+import { BookOpen, CircleDollarSign, Clapperboard, Download, FileText, FlaskConical, Gauge, Lightbulb, PanelLeftClose, PanelLeftOpen, Rows3, Search, GitCompare, History, MessagesSquare, Settings as SettingsIcon, Wrench, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api, errorText, type Health, type LedgerState, type Project, type Settings, type UpdateState, type Upstream } from "./api";
 import { useProjectFiles } from "./project";
@@ -12,6 +12,7 @@ import { ChatPage } from "./pages/ChatPage";
 import { FeedbackPage } from "./pages/FeedbackPage";
 import { RunsPage } from "./pages/RunsPage";
 import { WalkthroughsPage } from "./pages/WalkthroughsPage";
+import { PapersPage } from "./pages/PapersPage";
 import { BenchmarkPage } from "./pages/BenchmarkPage";
 import { GuidePage } from "./pages/GuidePage";
 import { HistoryPage } from "./pages/HistoryPage";
@@ -21,10 +22,10 @@ import { SetupPage } from "./pages/SetupPage";
 import { UpstreamPage } from "./pages/UpstreamPage";
 import { WelcomePage } from "./pages/WelcomePage";
 
-type Page = "prove" | "chat" | "runs" | "feedback" | "history" | "walkthroughs" | "benchmark" | "upstream" | "setup" | "settings" | "guide";
+type Page = "prove" | "chat" | "runs" | "feedback" | "history" | "walkthroughs" | "papers" | "benchmark" | "upstream" | "setup" | "settings" | "guide";
 
 /** Pages that work on the current problem; without one they show the welcome screen. */
-const PROJECT_PAGES: Page[] = ["chat", "prove", "runs", "history", "walkthroughs"];
+const PROJECT_PAGES: Page[] = ["chat", "prove", "runs", "history", "walkthroughs", "papers"];
 
 const DRAFT_KEY = "mack.draft";
 /** The chat's project before projects were shared by every screen. */
@@ -208,6 +209,7 @@ export function App() {
     { id: "runs", label: "Proof searches", hint: "Long searches for proofs of many statements at once", icon: Rows3 },
     { id: "history", label: "Proof attempts", hint: "Every proof attempt, verified or not", icon: History },
     { id: "walkthroughs", label: "Walkthroughs", hint: "Step-by-step explanations of the proofs Lean accepted, to watch again", icon: Clapperboard },
+    { id: "papers", label: "Papers", hint: "LaTeX papers of what Lean verified in this problem, to open as PDF or share", icon: FileText },
   ];
   const more: NavItem[] = [
     { id: "benchmark", label: "Benchmark", hint: "Measure the solve rate of your settings on competition problems in Lean", icon: Gauge },
@@ -420,6 +422,7 @@ export function App() {
               }}
             />
           )}
+          {!welcome && page === "papers" && <PapersPage projectId={projectId} projectName={project?.name ?? ""} />}
           {!welcome && page === "walkthroughs" && (
             <WalkthroughsPage
               projectId={projectId}

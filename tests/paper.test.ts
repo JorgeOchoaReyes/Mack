@@ -55,3 +55,24 @@ describe("a paper from what Lean verified", () => {
     if (r.pdf) expect(existsSync(r.pdf)).toBe(true);
   }, 200_000);
 });
+
+describe("the papers of a problem", () => {
+  it("lists each paper once with its PDF, title and number of verified results, newest first", async () => {
+    const { listPapers } = await import("../core/paper");
+    const { mkdirSync, writeFileSync, utimesSync } = await import("node:fs");
+    const dir = mkdtempSync(join(tmpdir(), "mack-papers-"));
+    expect(await listPapers(dir)).toEqual([]);
+    mkdirSync(join(dir, "paper"));
+    const tex = assemblePaper({ parts: parsePaper(reply), items, problem: "P", model: "m", date: "2026-11-29" });
+    writeFileSync(join(dir, "paper", "odd-2026-11-28.tex"), "\\title{An older draft}\n");
+    utimesSync(join(dir, "paper", "odd-2026-11-28.tex"), new Date("2026-11-28"), new Date("2026-11-28"));
+    writeFileSync(join(dir, "paper", "odd-2026-11-29.tex"), tex);
+    writeFileSync(join(dir, "paper", "odd-2026-11-29.pdf"), "%PDF");
+    writeFileSync(join(dir, "paper", "odd-2026-11-29.log"), "build log");
+    const list = await listPapers(dir);
+    expect(list.map((p) => p.name)).toEqual(["odd-2026-11-29", "odd-2026-11-28"]);
+    expect(list[0]).toMatchObject({ title: "Necessary conditions for odd perfect numbers", tex: "paper/odd-2026-11-29.tex", pdf: "paper/odd-2026-11-29.pdf", results: 2 });
+    expect(list[1]).toMatchObject({ title: "An older draft", results: 0 });
+    expect(list[1].pdf).toBeUndefined();
+  });
+});
