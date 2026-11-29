@@ -46,3 +46,25 @@ describe("Stop", () => {
     expect(await untilStopped(Promise.resolve(done), call, new AbortController().signal)).toBe(done);
   });
 });
+
+describe("Autopilot turns that do nothing", () => {
+  it("corrects a turn with no tool call once, then stops instead of paying for more", async () => {
+    const { IDLE_TURN, MAX_IDLE_TURNS, idleAutopilotTurn } = await import("../core/chat/autopilot");
+    const open = plan(step("s9", "todo"));
+    expect(autopilotNext({ plan: open, failed: false, extendAsks: 0, idle: 1 })).toEqual({ message: IDLE_TURN, extendAsks: 0 });
+    expect(IDLE_TURN).toMatch(/list_files/);
+    expect(autopilotNext({ plan: open, failed: false, extendAsks: 0, idle: MAX_IDLE_TURNS })).toHaveProperty("stop");
+    expect(autopilotNext({ plan: open, failed: false, extendAsks: 0, idle: 0 })).toMatchObject({ extendAsks: 0 });
+    const said = { role: "assistant", content: "I need file access restored." };
+    expect(idleAutopilotTurn([{ role: "user", source: "auto" }, said])).toBe(true);
+    expect(idleAutopilotTurn([{ role: "user", source: "auto" }, said, { role: "tool" }, said])).toBe(false);
+    expect(idleAutopilotTurn([{ role: "user", source: "person" }, said])).toBe(false);
+    expect(idleAutopilotTurn([{ role: "user", source: "auto" }, said, { role: "user", source: "mack" }, said])).toBe(true);
+  });
+
+  it("answers a call to a tool that does not exist with the tools that do", async () => {
+    const { parseToolCalls } = await import("../core/chat/tools");
+    const r = parseToolCalls('```tool\n{"name": "read", "args": {"path": "/home/user/x"}}\n```', ["list_files", "read_file"]);
+    expect(r.errors[0]).toMatch(/`read` is not one of your tools.*list_files, read_file/);
+  });
+});

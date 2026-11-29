@@ -21,7 +21,7 @@ import { randomBytes } from "node:crypto";
 import os from "node:os";
 import { join } from "node:path";
 import { runTurn, type ChatSession, type ToolOutcome } from "../core/chat/agent";
-import { autopilotNext, lastAssistantText } from "../core/chat/autopilot";
+import { autopilotNext, lastAssistantText, idleAutopilotTurn } from "../core/chat/autopilot";
 import { execute } from "../core/chat/executor";
 import { describeStatement, normalizePlan, planPrompt, provedBy, readPlan, recordProved, writePlan, type Plan } from "../core/chat/plan";
 import { registerTools, type ToolCall } from "../core/chat/tools";
@@ -35,6 +35,7 @@ import { DEFAULT_LIMITS } from "../core/search/tree";
 import { DEFAULT_ULTRAMATH } from "../core/ultramath/swarm";
 import type { BenchRun } from "../core/bench/bench";
 import { emptyProgress, NOTEBOOK, RESEARCH_DIR, type ResearchProblem, type ResearchProgress, type ResearchSession } from "../core/research-store";
+import { keepTrace } from "../core/research-traces";
 import { benchOne } from "../electron/bench-run";
 import type { Settings } from "../electron/main";
 import { cloudHost, keyOf } from "./cloud-host";
@@ -236,6 +237,7 @@ async function main(): Promise<void> {
   let turns = 0;
   let failures = 0;
   let extendAsks = 0;
+  let idle = 0;
   let reason = "";
   try {
     while (!ctl.signal.aborted && turns < maxTurns) {
@@ -268,7 +270,8 @@ async function main(): Promise<void> {
         reason = "three turns in a row failed";
         break;
       }
-      const next = autopilotNext({ plan, failed, extendAsks, lastReply: lastAssistantText(session.messages) });
+      idle = failed ? idle : idleAutopilotTurn(session.messages) ? idle + 1 : 0;
+      const next = autopilotNext({ plan, failed, extendAsks, lastReply: lastAssistantText(session.messages), idle });
       if ("stop" in next) {
         reason = next.stop;
         break;
@@ -299,6 +302,9 @@ async function main(): Promise<void> {
     message: `${turns} turn(s); stopped because ${reason}`,
     ...(a["run-url"] ? { url: a["run-url"] } : {}),
   };
+  // The proof runs' attempts; the conversation itself is kept as notebook/.mack/session.json.
+  const trace = keepTrace(dir, sessionId, join(scratchRoot, "traces.jsonl"));
+  if (trace) record.trace = trace;
   progress.sessions.push(record);
   writeFileSync(progressFile, `${JSON.stringify(progress, null, 2)}\n`);
   saveSession();

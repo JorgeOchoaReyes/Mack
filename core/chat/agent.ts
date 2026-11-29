@@ -103,7 +103,7 @@ export const ACT_NUDGE = `Your reply made no tool call, so nothing was done, and
 \`\`\`tool
 {"name": "web_search", "args": {"query": "odd perfect numbers known necessary conditions"}}
 \`\`\`
-If you truly cannot continue without the person, say exactly what you need from them.`;
+Your tools are the ones listed in your instructions, and they work: the problem folder is open to them, with paths relative to it (\`list_files\` with {"path": "."} shows it). Do not ask for file access or for other tools. If you truly cannot continue without the person, say exactly what you need from them (a key, a file, a decision).`;
 
 /** A reply that says what it is about to do ("I'll search…", "Let me…") rather than reporting what was done. */
 export function announcesWork(text: string): boolean {

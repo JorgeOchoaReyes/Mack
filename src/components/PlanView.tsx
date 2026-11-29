@@ -120,7 +120,20 @@ export function PlanView({ projectId, onAsk, onClose, onOpenInProve, onOpenRun, 
             </div>
           </>
         )}
-        <button className="icon-btn" title="Hide the plan" onClick={onClose} style={counted.length ? undefined : { marginLeft: "auto" }}>
+        {(steps.length > 0 || !!plan?.goal) && (
+          <button
+            className="link small"
+            title="Empty the goal, outlook and steps so the assistant starts a new plan. Proved results stay."
+            style={counted.length ? undefined : { marginLeft: "auto" }}
+            onClick={async () => {
+              if (!window.confirm("Clear this plan? The goal and every step are removed; results Lean proved stay.")) return;
+              setPlan(await api.clearPlan(projectId));
+            }}
+          >
+            Clear
+          </button>
+        )}
+        <button className="icon-btn" title="Hide the plan" onClick={onClose} style={counted.length || steps.length || plan?.goal ? undefined : { marginLeft: "auto" }}>
           <X size={14} />
         </button>
       </div>

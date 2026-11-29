@@ -17,12 +17,13 @@ import { proofPath, type ProofPath } from "../core/chat/path";
 import { listWalkthroughs, parseWalkthrough, proofHash, proofsHash, readWalkthrough, readWalkthroughById, saveWalkthrough, SHOWME_ALL_PROMPT, SHOWME_PROMPT, showmeAllRequest, showmeRequest, type StoredWalkthrough, type Walkthrough } from "../core/showme";
 import { listSkills, loadSkill, SKILL_DIR } from "../core/chat/skills";
 import { suggestNext, suggestTitle, type Transcript } from "../core/chat/suggestions";
-import { autopilotNext, lastAssistantText } from "../core/chat/autopilot";
-import { pullFromCloud, sendToCloud } from "../core/handoff";
-import { researchSlug } from "../core/research-store";
+import { autopilotNext, lastAssistantText, idleAutopilotTurn } from "../core/chat/autopilot";
+import { projectFiles, pullFromCloud, sendToCloud } from "../core/handoff";
+import { copyDraft, linkDraft, notebookText } from "../core/share";
+import { RESEARCH_DIR, researchSlug } from "../core/research-store";
 import { confine, imageDataUrl, imageType, MAX_IMAGE_BYTES, pdfText, registerTools, SUB_AGENT_TOOLS, toolSpecs, truncate, type ToolCall } from "../core/chat/tools";
 import { changes, fileDiff, initRepo, isRepo } from "../core/git";
-import { openCommunityPr, openProjectPr, type PullRequest } from "../core/github";
+import { openCommunityPr, openProjectPr, originRepo, type PullRequest } from "../core/github";
 import { buildEntry, COMMUNITY_DIR, COMMUNITY_REPO, communityPrBody, entrySlug, type EntryMeta } from "../core/community";
 import type { LeanCheckRun } from "../core/lean/check";
 import { findings, maskSecrets, type Finding } from "../core/secrets";
@@ -480,6 +481,8 @@ export function registerChat(d: Deps): ChatControl {
   const autoTurns = new Map<string, number>();
   /** Turns in a row Autopilot has asked each chat to extend a plan with no open steps (core/chat/autopilot.ts). */
   const autoExtendAsks = new Map<string, number>();
+  /** Autopilot turns in a row, per chat, that made no tool call. */
+  const autoIdle = new Map<string, number>();
   /** Turns in a row that failed (a model or network error) on Autopilot. */
   const autoFailures = new Map<string, number>();
 
@@ -488,6 +491,7 @@ export function registerChat(d: Deps): ChatControl {
     const stop = (why: string) => {
       autoTurns.delete(session.id);
       autoExtendAsks.delete(session.id);
+      autoIdle.delete(session.id);
       autoFailures.delete(session.id);
       send({ sessionId: session.id, autoStopped: why });
       void afterTurn(p.id, session);
@@ -501,7 +505,9 @@ export function registerChat(d: Deps): ChatControl {
     const plan = await planOf(p);
     const fresh = loadSession(p.id, session.id);
     if (!fresh?.auto || live.has(session.id)) return;
-    const next = autopilotNext({ plan, failed, extendAsks: autoExtendAsks.get(session.id) ?? 0, lastReply: lastAssistantText(fresh.messages) });
+    const idle = failed ? (autoIdle.get(session.id) ?? 0) : idleAutopilotTurn(fresh.messages) ? (autoIdle.get(session.id) ?? 0) + 1 : 0;
+    autoIdle.set(session.id, idle);
+    const next = autopilotNext({ plan, failed, extendAsks: autoExtendAsks.get(session.id) ?? 0, lastReply: lastAssistantText(fresh.messages), idle });
     if ("stop" in next) return stop(`Autopilot paused: ${next.stop}. If the work is not finished, send a message saying what to do next.`);
     autoExtendAsks.set(session.id, next.extendAsks);
     autoTurns.set(session.id, n);
@@ -787,6 +793,7 @@ export function registerChat(d: Deps): ChatControl {
     saveSession(sess);
     autoTurns.delete(sess.id);
     autoExtendAsks.delete(sess.id);
+    autoIdle.delete(sess.id);
     if (sess.auto) {
       for (const w of [...pending.values()]) if (w.approval.sessionId === sess.id) w.resolve(true);
       if (!l) void continueAuto(project(sess.projectId), sess);
@@ -827,6 +834,7 @@ export function registerChat(d: Deps): ChatControl {
     if (sessionId) {
       autoTurns.delete(sessionId);
       autoExtendAsks.delete(sessionId);
+      autoIdle.delete(sessionId);
       autoFailures.delete(sessionId);
     }
     const l = sessionId ? live.get(sessionId) : undefined;
@@ -943,15 +951,21 @@ export function registerChat(d: Deps): ChatControl {
     return out;
   });
 
-  /** A chat as Markdown, with every finding of the secret scan masked. */
-  ipcMain.handle("sessions:export", async (e, projectId: string, id: string) => {
-    const sess = loadSession(safeId(projectId), id);
-    if (!sess) throw new Error("no such chat");
+  /** A chat as Markdown, unmasked: callers mask it. */
+  const chatMarkdown = (sess: ChatSession): string => {
     const md = [`# ${sess.title}`, "", `${new Date(sess.startedAt).toLocaleString()}`, ""];
     for (const m of sess.messages) {
       if (m.role === "tool") md.push(...m.results.map((r) => `> **${r.name}** ${r.ok ? "ok" : "failed"}\n>\n> \`\`\`\n${r.output.slice(0, 3000).replace(/^/gm, "> ")}\n> \`\`\``), "");
       else md.push(`## ${m.role === "user" ? (m.source === "reminder" ? "Reminder" : m.source === "job" ? "Background command" : m.source === "auto" ? "Autopilot" : m.source === "mack" ? "Mack" : "Person") : "Assistant"}`, "", m.content, "");
     }
+    return md.join("\n");
+  };
+
+  /** A chat as Markdown, with every finding of the secret scan masked. */
+  ipcMain.handle("sessions:export", async (e, projectId: string, id: string) => {
+    const sess = loadSession(safeId(projectId), id);
+    if (!sess) throw new Error("no such chat");
+    const md = [chatMarkdown(sess)];
     const win = BrowserWindow.fromWebContents(e.sender);
     const r = await dialog.showSaveDialog(win!, { defaultPath: `${sess.title.replace(/[<>:"/\\|?*]/g, "").slice(0, 60) || "chat"}.md`, filters: [{ name: "Markdown", extensions: ["md"] }] });
     if (r.canceled || !r.filePath) return false;
@@ -985,6 +999,47 @@ export function registerChat(d: Deps): ChatControl {
     }
     return openProjectPr(p.folder, token, { title, body: prBody({ chat: sess?.title, summary, files, verdicts, lean: !!lean }) });
   }
+  /**
+   * Share the chat's work as a pull request on the Mack repo. "copy" puts the folder and the chat in research/<slug>/;
+   * "link" first opens a pull request on the person's own repository, then one on Mack that only links there.
+   */
+  ipcMain.handle("research:share", async (_e, projectId: string, sessionId: string | null, where: "copy" | "link", title: string) => {
+    const p = project(projectId);
+    const token = await d.githubToken();
+    if (!token) throw new Error("Connect GitHub first: Settings → GitHub, or log in with the GitHub CLI (gh auth login).");
+    const plan = await planOf(p);
+    const sess = sessionId ? (live.get(sessionId)?.session ?? loadSession(p.id, sessionId)) : null;
+    const name = String(title).trim() || p.name;
+    const slug = researchSlug(p.name) || `problem-${p.id}`;
+    const target = { ...COMMUNITY_REPO, dir: RESEARCH_DIR };
+    if (where === "link") {
+      // New work goes up as a pull request on the person's repository first; with nothing new, the repository it already pushes to is linked.
+      const files = await changes(p.folder).catch(() => []);
+      const own = files.length ? await openPr(p.id, sessionId ?? undefined, name) : undefined;
+      const repo = await originRepo(p.folder, token);
+      if (!repo) throw new Error("This problem folder is not on GitHub yet, and has no changes to put there. Save some work in it first.");
+      const mack = await openCommunityPr(token, target, slug, (free, login) => linkDraft({ slug: free, title: p.name, plan, repo: repo.repo, url: repo.repoUrl, contributor: login }), "research-link");
+      return { url: mack.url, slug: mack.slug, ...(own ? { own } : {}), repo: repo.repo, private: repo.private };
+    }
+    const folder = notebookText(await projectFiles(p.folder));
+    const chat = sess ? chatMarkdown(sess) : undefined;
+    const session = sess ? JSON.stringify({ ...sess, id: "shared", auto: false }) : undefined;
+    const r = await openCommunityPr(token, target, slug, (free, login) => copyDraft({ slug: free, title: p.name, plan, folder, chat, session, contributor: login }), "research-share");
+    return { url: r.url, slug: r.slug };
+  });
+
+  /** Empty the plan: goal, outlook and steps. The Proved list stays: Lean verified those. */
+  ipcMain.handle("plan:clear", async (_e, projectId: string) => {
+    const p = project(projectId);
+    const cur = await planOf(p);
+    const next: Plan = { goal: "", outlook: "", steps: [], updatedAt: Date.now(), ...(cur.proved?.length ? { proved: cur.proved } : {}) };
+    await writePlan(p.folder, next);
+    plans.set(p.id, next);
+    for (const l of live.values()) autoExtendAsks.delete(l.session.id);
+    send({ sessionId: "", plan: shown(p, next), projectId: p.id });
+    return shown(p, next);
+  });
+
   ipcMain.handle("github:pr", async (_e, projectId: string, sessionId: string | null, title: string) => openPr(projectId, sessionId ?? undefined, String(title).trim() || "Work from Mack"));
   ipcMain.handle("skills:list", async (_e, projectId: string) => listSkills(project(projectId).folder));
 

@@ -31,6 +31,7 @@ import type { OpenAICompatibleProvider } from "../core/model/openai-compatible";
 import type { BenchMethod, BenchResult, BenchRun } from "../core/bench/bench";
 import type { Lemma } from "../core/prepare";
 import { axiomsProbe, emptyProgress, goalName, lemmaFileProblem, lemmasFile, RESEARCH_DIR, researchStatus, type ResearchLemma, type ResearchProblem, type ResearchProgress, type ResearchSession } from "../core/research-store";
+import { keepTrace } from "../core/research-traces";
 import { benchOne } from "../electron/bench-run";
 import type { Settings } from "../electron/main";
 import { cloudHost, keyOf } from "./cloud-host";
@@ -245,6 +246,8 @@ void (async () => {
     ...(last?.message ? { message: last.message.slice(0, 500) } : {}),
     ...(a["run-url"] ? { url: a["run-url"] } : {}),
   };
+  const trace = keepTrace(dir, sessionId, join(scratchRoot, "traces.jsonl"));
+  if (trace) session.trace = trace;
   progress.sessions.push(session);
   if (solved?.proof) writeFileSync(join(dir, "Proof.lean"), solved.proof);
   save();
@@ -272,7 +275,8 @@ void (async () => {
   console.error(e.stack ?? e.message);
   // What was kept is already on disk; the session itself is recorded as stopped.
   try {
-    progress.sessions.push({ id: sessionId, at: new Date().toISOString(), method, provider, model, attempts: 0, ms: 0, usd: 0, outcome: "stopped", newLemmas: newLemmas.map((l) => l.name), message: e.message.slice(0, 300) });
+    const trace = keepTrace(dir, sessionId, join(scratchRoot, "traces.jsonl"));
+    progress.sessions.push({ id: sessionId, at: new Date().toISOString(), method, provider, model, attempts: 0, ms: 0, usd: 0, outcome: "stopped", newLemmas: newLemmas.map((l) => l.name), message: e.message.slice(0, 300), ...(trace ? { trace } : {}) });
     save();
   } catch {
     /* nothing more to save */

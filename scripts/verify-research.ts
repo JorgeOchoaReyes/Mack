@@ -13,9 +13,10 @@ import { join } from "node:path";
 import { checkFromRun } from "../core/lean/check";
 import { leanRunner } from "../core/lean/runner";
 import { describeRejection, pristineType, verifyText } from "../core/lean/verify";
-import { axiomsProbe, lemmaFileProblem, lemmasFile, NOTEBOOK, RESEARCH_DIR, RESEARCH_FILES, type ResearchProgress } from "../core/research-store";
+import { axiomsProbe, lemmaFileProblem, lemmasFile, NOTEBOOK, RESEARCH_DIR, RESEARCH_FILES, type ResearchProblem, type ResearchProgress } from "../core/research-store";
 import { readPlan } from "../core/chat/plan";
 import { confine } from "../core/chat/tools";
+import { TRACES, tracesProblem } from "../core/research-traces";
 
 const [workspace, ...given] = process.argv.slice(2);
 if (!workspace) {
@@ -32,7 +33,19 @@ async function check(dir: string): Promise<string | null> {
   if (extra.length) return `unexpected files: ${extra.join(", ")} (a problem folder holds only ${RESEARCH_FILES.join(", ")})`;
   if (!existsSync(join(dir, "problem.json"))) return "missing problem.json";
   const notebook = join(dir, NOTEBOOK);
+  // A link to work kept in another repository holds only problem.json: there is nothing here to check.
+  const problem = JSON.parse(readFileSync(join(dir, "problem.json"), "utf8")) as ResearchProblem;
+  if (problem.link) {
+    if (extra.length || readdirSync(dir).length !== 1) return "a linked problem holds only problem.json";
+    if (!/^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/?$/.test(problem.link.url)) return `problem.json's link must be a GitHub repository URL, not ${problem.link.url}`;
+    return "";
+  }
   // A problem given in words has a notebook and may have no Goal.lean; one given in Lean has a goal.
+  const traces = join(dir, TRACES);
+  if (existsSync(traces)) {
+    const why = tracesProblem(dir, readdirSync(traces), (n) => statSync(join(traces, n)).size);
+    if (why) return why;
+  }
   if (!existsSync(join(dir, "Goal.lean"))) return existsSync(notebook) ? checkNotebook(notebook) : "missing Goal.lean (or a notebook, for a problem given in words)";
   const goal = readFileSync(join(dir, "Goal.lean"), "utf8");
   if (!/\bsorry\b/.test(goal)) return "Goal.lean must state the theorem proved by `sorry`";
