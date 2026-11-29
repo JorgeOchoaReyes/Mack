@@ -21,6 +21,7 @@ import { randomBytes } from "node:crypto";
 import os from "node:os";
 import { join } from "node:path";
 import { runTurn, type ChatSession, type ToolOutcome } from "../core/chat/agent";
+import { autopilotNext, lastAssistantText } from "../core/chat/autopilot";
 import { execute } from "../core/chat/executor";
 import { describeStatement, normalizePlan, planPrompt, provedBy, readPlan, recordProved, writePlan, type Plan } from "../core/chat/plan";
 import { registerTools, type ToolCall } from "../core/chat/tools";
@@ -234,7 +235,7 @@ async function main(): Promise<void> {
   const t0 = Date.now();
   let turns = 0;
   let failures = 0;
-  let extendAsked = false;
+  let extendAsks = 0;
   let reason = "";
   try {
     while (!ctl.signal.aborted && turns < maxTurns) {
@@ -267,22 +268,13 @@ async function main(): Promise<void> {
         reason = "three turns in a row failed";
         break;
       }
-      const open = plan.steps.filter((s) => s.status === "todo" || s.status === "doing");
-      const exhausted = plan.steps.length > 0 && open.length === 0;
-      if (exhausted && extendAsked) {
-        reason = "every plan step is done, stuck or dropped, and no new step was added";
+      const next = autopilotNext({ plan, failed, extendAsks, lastReply: lastAssistantText(session.messages) });
+      if ("stop" in next) {
+        reason = next.stop;
         break;
       }
-      extendAsked = exhausted;
-      say(
-        failed
-          ? "The last turn failed with an error (above). Continue from where it stopped: take the next step with your tools, working around the error if it was caused by a call you made."
-          : !plan.steps.length
-            ? "Make a plan for this problem with plan_update, then start on its first step with your tools in this same turn."
-            : exhausted
-              ? "Every step of the plan is done, stuck or dropped. If the goal is not reached, add the next steps with plan_update now and start on the first one in this same turn. If it is finished, or nothing promising remains, say so plainly and add no steps."
-              : `Continue with the plan: take the next open step (${open[0].id}: ${open[0].title}), or the most useful one, with your tools in this turn, and report briefly.`,
-      );
+      extendAsks = next.extendAsks;
+      say(next.message);
       if (failed) await new Promise((r) => setTimeout(r, 20_000));
     }
   } finally {
