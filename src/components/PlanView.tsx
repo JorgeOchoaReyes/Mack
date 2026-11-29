@@ -208,19 +208,21 @@ export function PlanView({ projectId, onAsk, onClose, onOpenInProve, onOpenRun, 
           {proved.length > 0 && (
             <section className="plan-proved" aria-label="Proved by Lean">
               <div className="plan-proved-head" title="A Lean verifier checked each of these proofs line by line. Mack records them from the verifier itself, not from the assistant's words.">
-                <ShieldCheck size={13} /> Proved by Lean ({proved.length})
+                <ShieldCheck size={13} /> Proved by Lean <span className="plan-proved-count">{proved.length}</span>
+              </div>
+              <div className="plan-proved-bar">
                 {onShowMe && proved.length > 1 && (
-                  <button className="link small plan-proved-all" title="One guided walkthrough that connects every result here into the full answer, with a map of how they depend on each other" onClick={() => onShowMe("*")}>
+                  <button className="plan-pill" title="One guided walkthrough that connects every result here into the full answer, with a map of how they depend on each other" onClick={() => onShowMe("*")}>
                     <BookOpenCheck size={12} /> Whole proof
                   </button>
                 )}
                 <button
-                  className="link small plan-proved-all"
+                  className="plan-pill"
                   disabled={paper.busy}
                   title="Write a LaTeX paper whose theorems are exactly these results, with every Lean proof in an appendix. Uses the chat's model; a PDF too when LaTeX is installed."
                   onClick={() => void writePaper()}
                 >
-                  <FileText size={12} /> {paper.busy ? "Writing paper…" : "Write paper"}
+                  <FileText size={12} /> {paper.busy ? "Writing…" : "Write paper"}
                 </button>
               </div>
               <ul>
@@ -234,8 +236,8 @@ export function PlanView({ projectId, onAsk, onClose, onOpenInProve, onOpenRun, 
                           <code>{x.theorem ?? x.file.split("/").pop()}</code>
                         </button>
                         {onShowMe && (
-                          <button className="link small plan-showme" title="A guided walk through the whole proof, step by step, with pictures" onClick={() => onShowMe(x.file)}>
-                            <BookOpenCheck size={11} /> Show me
+                          <button className="icon-btn plan-showme" aria-label={`Show me ${x.theorem ?? x.file}`} title="Show me: a guided walk through this proof, step by step, with pictures" onClick={() => onShowMe(x.file)}>
+                            <BookOpenCheck size={14} />
                           </button>
                         )}
                       </div>

@@ -4,7 +4,7 @@
 // italics, links (https only, opened in the browser through the main
 // process) and images of project files.
 
-import { Fragment, useEffect, useState, type ReactNode } from "react";
+import { Fragment, memo, useEffect, useState, type ReactNode } from "react";
 import { TOOL_BLOCK } from "../../../core/chat/tool-block";
 import { api } from "../../api";
 import { CodeEditor } from "../CodeEditor";
@@ -175,7 +175,8 @@ export function splitChoices(text: string): { body: string; choices: string[] } 
   return { body: text.replace(m[0], "").trim(), choices };
 }
 
-export function Markdown({ text, projectId }: { text: string; projectId: string }) {
+/** A message's text, rendered; the same text is not parsed again (a long chat re-renders often while a reply streams in). */
+export const Markdown = memo(function Markdown({ text, projectId }: { text: string; projectId: string }) {
   return (
     <div className="md">
       {blocks(text).map((b, i) => {
@@ -260,4 +261,4 @@ export function Markdown({ text, projectId }: { text: string; projectId: string 
       })}
     </div>
   );
-}
+});
