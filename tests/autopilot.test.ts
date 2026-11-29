@@ -68,3 +68,15 @@ describe("Autopilot turns that do nothing", () => {
     expect(r.errors[0]).toMatch(/`read` is not one of your tools.*list_files, read_file/);
   });
 });
+
+describe("Autopilot works bottom-up", () => {
+  it("tells the model to prove the small pieces before the main result, and to split what fails", async () => {
+    const { AUTO_PROMPT } = await import("../core/chat/agent");
+    expect(AUTO_PROMPT).toMatch(/Work bottom-up/);
+    expect(AUTO_PROMPT).toMatch(/fails twice is too big: split it/);
+    expect(MAKE_PLAN).toMatch(/easiest lemmas and special cases first, the main theorem last/);
+    expect(EXTEND_PLAN).toMatch(/easiest first/);
+    const r = autopilotNext({ plan: plan(step("1", "todo")), failed: false, extendAsks: 0 });
+    expect("message" in r && r.message).toMatch(/split it into smaller lemmas/);
+  });
+});
