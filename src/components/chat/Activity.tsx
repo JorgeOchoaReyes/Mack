@@ -3,7 +3,7 @@
 // approved it, and what came back.
 
 import { AlarmClock, Bot, Check, ChevronRight, CircleAlert, FileCode, FileText, FlaskConical, GitBranch, GitPullRequest, Globe, Hammer, ListChecks, Lock, Rows3, Search, ShieldCheck, Shapes, Sigma, Terminal, Users, X, Zap } from "lucide-react";
-import { useState, type ComponentType } from "react";
+import { memo, useState, type ComponentType } from "react";
 import type { ToolOutcome } from "../../api";
 
 /** Mack's features, by the tools that use them: what the person sees named in the chat. */
@@ -122,7 +122,12 @@ function leanWritten(results: ToolOutcome[]): string[] {
   return [...new Set(paths)];
 }
 
-export function Activity({ results, running, onOpenInProve }: { results: ToolOutcome[]; running?: boolean; onOpenInProve?: (path: string) => void }) {
+type ActivityProps = { results: ToolOutcome[]; running?: boolean; onOpenInProve?: (path: string) => void };
+
+/** Re-rendered only when its tool calls change: a reload of the chat brings the same ones again as new arrays. */
+export const Activity = memo(ActivityView, (a: ActivityProps, b: ActivityProps) => a.running === b.running && a.onOpenInProve === b.onOpenInProve && a.results.length === b.results.length && a.results.every((r, i) => r === b.results[i]));
+
+function ActivityView({ results, running, onOpenInProve }: ActivityProps) {
   const [open, setOpen] = useState(false);
   const written = onOpenInProve ? leanWritten(results) : [];
   const failed = results.filter((r) => !r.ok).length;

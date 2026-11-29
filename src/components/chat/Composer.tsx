@@ -48,16 +48,19 @@ type Props = {
   onPaper?: () => void;
 };
 
+const NATIVE_SIZING = typeof CSS !== "undefined" && CSS.supports("field-sizing", "content");
+
 export function Composer(p: Props) {
   const box = useRef<HTMLTextAreaElement>(null);
   const [active, setActive] = useState(0);
   const [dismissed, setDismissed] = useState("");
   const [effortOpen, setEffortOpen] = useState(false);
 
-  // Grow with the text, up to a third of the window.
+  // Grow with the text, up to a third of the window: done by CSS (field-sizing) where the engine supports it, since
+  // measuring here on every key makes the browser lay out the whole page, slow in a long chat.
   useEffect(() => {
     const el = box.current;
-    if (!el) return;
+    if (!el || NATIVE_SIZING) return;
     el.style.height = "0px";
     el.style.height = `${Math.min(el.scrollHeight, Math.round(window.innerHeight / 3))}px`;
   }, [p.value]);

@@ -1,7 +1,7 @@
 import { UltramathView } from "../components/UltramathView";
 import type { Proved, RunEvent, SwarmRecord } from "../api";
 import { AlarmClock, ArrowDown, Cloud, CloudDownload, CloudUpload, Brain, Check, ChevronRight, PanelLeftClose, PanelLeftOpen, Rocket, Users, Download, ExternalLink, GitCompare, GitPullRequest, KeyRound, FolderPlus, ListChecks, MessageSquarePlus, ShieldAlert, ShieldCheck, Terminal, Trash2, Wrench, X } from "lucide-react";
-import { Fragment, memo, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   api,
   errorText,
@@ -80,7 +80,10 @@ export function ChatPage({ project, hasProjects, onCreateProject, incomingDraft,
   const projectId = project?.id ?? "";
   const [sessions, setSessions] = useState<SessionSummary[]>([]);
   const [session, setSession] = useState<ChatSession | null>(null);
-  const [draft, setDraft] = useState("");
+  // What the person is typing lives outside this page's state: a keystroke re-renders only the message box, never the
+  // conversation, plan and chat list around it (slow in a long chat).
+  const draftStore = useDraftStore();
+  const setDraft = draftStore.set;
   const [files, setFiles] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [streaming, setStreaming] = useState("");
@@ -177,11 +180,25 @@ export function ChatPage({ project, hasProjects, onCreateProject, incomingDraft,
     if (incomingDraft) setDraft(incomingDraft.text);
   }, [incomingDraft?.n]);
 
+  // A busy chat sends an event per tool call: reloads run one at a time, a burst becomes one more reload, and messages
+  // that did not change keep their objects, so their rendering is reused.
+  const reloading = useRef<{ running: boolean; again: boolean }>({ running: false, again: false });
   const reloadSession = useCallback(async () => {
-    const cur = sessionRef.current;
-    if (cur) {
-      const s = await api.getSession(cur.projectId, cur.id);
-      if (s) setSession({ ...s, messages: [...s.messages] });
+    if (reloading.current.running) {
+      reloading.current.again = true;
+      return;
+    }
+    reloading.current.running = true;
+    try {
+      do {
+        reloading.current.again = false;
+        const cur = sessionRef.current;
+        if (!cur) break;
+        const s = await api.getSession(cur.projectId, cur.id);
+        if (s && sessionRef.current?.id === s.id) setSession((old) => ({ ...s, messages: keepSame(old?.id === s.id ? old.messages : [], s.messages) }));
+      } while (reloading.current.again);
+    } finally {
+      reloading.current.running = false;
     }
   }, []);
 
@@ -285,7 +302,7 @@ export function ChatPage({ project, hasProjects, onCreateProject, incomingDraft,
   const onChoose = useCallback((c: string) => void latest.current.send(c), []);
   const openInProve = useCallback((path: string) => latest.current.open(path), []);
   const sendMessage = async (sendNow = false, override?: string, autopilot = false) => {
-    const text = (override ?? draft).trim();
+    const text = (override ?? draftStore.get()).trim();
     if (!text && !files.length) return;
     toBottom();
     setDraft("");
@@ -589,7 +606,7 @@ I am new to this. Explain the problem in plain words, tell me honestly how hard 
               </div>
             </div>
           )}
-          {session && <Conversation messages={session.messages} projectId={projectId} secretMarks={secretMarks} busy={busy} onChoose={onChoose} onOpenInProve={openInProve} />}
+          {session && <Conversation key={session.id} messages={session.messages} projectId={projectId} secretMarks={secretMarks} busy={busy} onChoose={onChoose} onOpenInProve={openInProve} />}
           {streaming && visible(streaming) && (
             <div className="msg assistant fade-in">
               <div className="avatar">
@@ -636,9 +653,8 @@ I am new to this. Explain the problem in plain words, tell me honestly how hard 
           </div>
         )}
 
-        <Composer
-          value={draft}
-          onChange={setDraft}
+        <DraftComposer
+          store={draftStore}
           onSend={(now) => void sendMessage(now)}
           onStop={() => session && void api.stopChat(session.id)}
           onAttach={async () => setFiles([...files, ...(await api.attachFiles(projectId))])}
@@ -718,6 +734,44 @@ function items(messages: StoredMessage[]): Item[] {
   return out;
 }
 
+/** `next`, reusing the objects of `prev` for the messages that are the same (same place, kind, time and size). */
+function keepSame(prev: StoredMessage[], next: StoredMessage[]): StoredMessage[] {
+  const out = next.map((m, i) => {
+    const o = prev[i];
+    if (!o || o.role !== m.role || o.at !== m.at) return m;
+    if (m.role === "tool") return o.role === "tool" && o.results.length === m.results.length ? o : m;
+    return "content" in o && o.content === m.content ? o : m;
+  });
+  return out.length === prev.length && out.every((m, i) => m === prev[i]) ? prev : out;
+}
+
+/** The text being typed, kept apart from the page's state; only the message box subscribes to it. */
+type DraftStore = { get: () => string; set: (v: string) => void; subscribe: (l: () => void) => () => void };
+function useDraftStore(): DraftStore {
+  const box = useRef<{ value: string; listeners: Set<() => void> }>({ value: "", listeners: new Set() });
+  return useMemo(
+    () => ({
+      get: () => box.current.value,
+      set: (v: string) => {
+        if (v === box.current.value) return;
+        box.current.value = v;
+        for (const l of box.current.listeners) l();
+      },
+      subscribe: (l: () => void) => {
+        box.current.listeners.add(l);
+        return () => box.current.listeners.delete(l);
+      },
+    }),
+    [],
+  );
+}
+
+/** The message box, reading and writing the draft store itself. */
+function DraftComposer({ store, ...p }: Omit<Parameters<typeof Composer>[0], "value" | "onChange"> & { store: DraftStore }) {
+  const value = useSyncExternalStore(store.subscribe, store.get);
+  return <Composer {...p} value={value} onChange={store.set} />;
+}
+
 /** When a message was sent: the time, with the date when it is not today; the full date and time on hover. */
 function Stamp({ at }: { at?: number }) {
   if (!at) return null;
@@ -731,6 +785,9 @@ function Stamp({ at }: { at?: number }) {
   );
 }
 
+/** How many items (messages and tool activity) a chat shows at first, and adds each time earlier ones are asked for. */
+const CHAT_PAGE = 120;
+
 /** The stored messages; memoized, so a reply streaming in below does not re-render the whole history. */
 const Conversation = memo(function Conversation({ messages, projectId, secretMarks, busy, onChoose, onOpenInProve }: { messages: StoredMessage[]; projectId: string; secretMarks: Record<number, Finding[]>; busy: boolean; onChoose: (choice: string) => void; onOpenInProve: (path: string) => void }) {
   const list = items(messages);
@@ -739,9 +796,48 @@ const Conversation = memo(function Conversation({ messages, projectId, secretMar
     const next = list.slice(k + 1).find((x) => x.kind === "user");
     return next?.kind === "user" ? next.m.content.trim() : undefined;
   };
+  // A long chat shows its latest part; earlier messages load on request, a page at a time, keeping the place. Typing,
+  // scrolling and every update then cost the same however long the chat grows.
+  const [shown, setShown] = useState(CHAT_PAGE);
+  const start = Math.max(0, list.length - shown);
+  // Earlier messages go in above what the person is reading: keep the message they were looking at where it was. It is
+  // put back right away and on the next frames, since code blocks above it grow once their editors start.
+  const keepPlace = useRef<{ el: Element; anchor: Element; offset: number } | null>(null);
+  useLayoutEffect(() => {
+    const k = keepPlace.current;
+    keepPlace.current = null;
+    if (!k) return;
+    const put = () => {
+      const now = k.anchor.getBoundingClientRect().top - k.el.getBoundingClientRect().top;
+      // Instant: the chat scrolls smoothly, which would animate across everything just added.
+      k.el.scrollTo({ top: k.el.scrollTop + now - k.offset, behavior: "instant" });
+    };
+    put();
+    let frames = 0;
+    const again = () => {
+      put();
+      if (++frames < 6) requestAnimationFrame(again);
+    };
+    requestAnimationFrame(again);
+  }, [shown]);
   return (
     <>
+      {start > 0 && (
+        <button
+          className="show-earlier"
+          title="Earlier messages are left out so a long chat stays fast"
+            onClick={(e) => {
+            const el = e.currentTarget.closest(".chat-scroll");
+            const anchor = e.currentTarget.nextElementSibling;
+            if (el && anchor) keepPlace.current = { el, anchor, offset: anchor.getBoundingClientRect().top - el.getBoundingClientRect().top };
+            setShown((n) => n + CHAT_PAGE);
+          }}
+        >
+          Show earlier messages ({start})
+        </button>
+      )}
       {list.map((it, k) => {
+        if (k < start) return null;
         const mark = secretMarks[it.index] && <SecretMark findings={secretMarks[it.index]} />;
         if (it.kind === "activity") return <Activity key={k} results={it.results} running={busy && k === list.length - 1} onOpenInProve={onOpenInProve} />;
         if (it.kind === "assistant") {
