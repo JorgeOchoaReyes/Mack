@@ -1181,3 +1181,7 @@ body:has(.resizer.dragging) { cursor: col-resize; user-select: none; }
 .plan-step-row > :first-child { margin-top: 2px; }
 .plan-step-title { white-space: normal; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .plan-step.open .plan-step-title { display: block; -webkit-line-clamp: unset; }
+button.plan-proved-head { all: unset; box-sizing: border-box; cursor: pointer; display: flex; align-items: center; gap: 5px; width: 100%; font-weight: 600; color: var(--ok); margin-bottom: 6px; border-radius: 6px; }
+button.plan-proved-head:hover { filter: brightness(1.15); }
+button.plan-proved-head:focus-visible { outline: 2px solid var(--accent-edge); outline-offset: 2px; }
+button.plan-proved-head .chev { color: var(--muted); transition: transform 0.12s ease; }

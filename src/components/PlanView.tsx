@@ -69,6 +69,24 @@ export function PlanView({ projectId, onAsk, onClose, onOpenInProve, onOpenRun, 
     void writePaper();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [paperRequest]);
+  // The Proved list folds like the finished steps; it starts folded once it is long, and the choice is kept per problem.
+  const foldKey = `mack.plan.provedOpen.${projectId}`;
+  const [provedChoice, setProvedChoice] = useState<boolean | null>(() => {
+    try {
+      const v = localStorage.getItem(foldKey);
+      return v === null ? null : v === "1";
+    } catch {
+      return null;
+    }
+  });
+  const setProvedOpen = (open: boolean) => {
+    setProvedChoice(open);
+    try {
+      localStorage.setItem(foldKey, open ? "1" : "0");
+    } catch {
+      // Storage unavailable: the choice lasts until the panel closes.
+    }
+  };
   const [paper, setPaper] = useState<{ busy: boolean; error?: string; done?: Awaited<ReturnType<typeof api.writePaper>> }>({ busy: false });
   // Each proved result is one line until opened: its statement, where it came from and the rest of its actions.
   const [openProved, setOpenProved] = useState<Set<string>>(new Set());
@@ -117,6 +135,7 @@ export function PlanView({ projectId, onAsk, onClose, onOpenInProve, onOpenRun, 
   const finished = steps.filter((s) => s.status === "done" || s.status === "dropped");
   const ahead = steps.filter((s) => s.status !== "done" && s.status !== "dropped");
   const proved = [...(plan?.proved ?? [])].reverse();
+  const provedOpen = provedChoice ?? proved.length <= 4;
   const empty = !plan || (!plan.goal && !steps.length && !proved.length && !saved.length);
 
   return (
@@ -207,9 +226,15 @@ export function PlanView({ projectId, onAsk, onClose, onOpenInProve, onOpenRun, 
 
           {proved.length > 0 && (
             <section className="plan-proved" aria-label="Proved by Lean">
-              <div className="plan-proved-head" title="A Lean verifier checked each of these proofs line by line. Mack records them from the verifier itself, not from the assistant's words.">
+              <button
+                className="plan-proved-head"
+                aria-expanded={provedOpen}
+                title={`A Lean verifier checked each of these proofs line by line; Mack records them from the verifier itself. Click to ${provedOpen ? "fold" : "show"} the list.`}
+                onClick={() => setProvedOpen(!provedOpen)}
+              >
+                <ChevronRight size={12} className="chev" style={{ transform: provedOpen ? "rotate(90deg)" : undefined }} />
                 <ShieldCheck size={13} /> Proved by Lean <span className="plan-proved-count">{proved.length}</span>
-              </div>
+              </button>
               <div className="plan-proved-bar">
                 {onShowMe && proved.length > 1 && (
                   <button className="plan-pill" title="One guided walkthrough that connects every result here into the full answer, with a map of how they depend on each other" onClick={() => onShowMe("*")}>
@@ -225,7 +250,7 @@ export function PlanView({ projectId, onAsk, onClose, onOpenInProve, onOpenRun, 
                   <FileText size={12} /> {paper.busy ? "Writing…" : "Write paper"}
                 </button>
               </div>
-              <ul>
+              {provedOpen && <ul>
                 {proved.map((x) => {
                   const open = openProved.has(x.file);
                   return (
@@ -268,7 +293,7 @@ export function PlanView({ projectId, onAsk, onClose, onOpenInProve, onOpenRun, 
                     </li>
                   );
                 })}
-              </ul>
+              </ul>}
             </section>
           )}
 
