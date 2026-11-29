@@ -7,7 +7,7 @@ import { BrowserWindow, dialog, ipcMain } from "electron";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, extname, join } from "node:path";
-import { runSubAgent, runTurn, type Attachment, type ChatEvent, type ChatSession, type StoredMessage, type ToolOutcome } from "../core/chat/agent";
+import { checkTools, runSubAgent, runTurn, type Attachment, type ChatEvent, type ChatSession, type StoredMessage, type ToolOutcome } from "../core/chat/agent";
 import { execute, verifyFiles, type SessionHooks } from "../core/chat/executor";
 import { prBody, verifiedPairs, type Verdict } from "../core/chat/pr";
 import { consolidate, extractSession, forgetMemory, readMemory, recordCitations } from "../core/chat/memory";
@@ -1040,6 +1040,12 @@ export function registerChat(d: Deps): ChatControl {
     for (const l of live.values()) autoExtendAsks.delete(l.session.id);
     send({ sessionId: "", plan: shown(p, next), projectId: p.id });
     return shown(p, next);
+  });
+
+  /** One short request with the chat's instructions: does the chosen provider and model call Mack's tools? */
+  ipcMain.handle("chat:checkTools", async () => {
+    const { s, model, provider } = settingsFor();
+    return checkTools({ provider, model, effort: s.chatEffort });
   });
 
   ipcMain.handle("github:pr", async (_e, projectId: string, sessionId: string | null, title: string) => openPr(projectId, sessionId ?? undefined, String(title).trim() || "Work from Mack"));
