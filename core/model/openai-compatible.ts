@@ -55,6 +55,24 @@ export const isBilling = (status: number, body: string) => status === 402 || ((s
 
 const transient = (e: unknown) => (e instanceof HttpError ? e.status === 429 || e.status >= 500 : e instanceof TypeError);
 
+type WireCall = { index?: number; function?: { name?: string; arguments?: string } };
+
+/** Calls the model made through the API's function calling, written as Mack's ```tool blocks. */
+export function callsAsText(calls: WireCall[]): string {
+  return calls
+    .filter((c) => c.function?.name)
+    .map((c) => {
+      let args: unknown = {};
+      try {
+        args = c.function?.arguments ? JSON.parse(c.function.arguments) : {};
+      } catch {
+        args = {};
+      }
+      return `\n\`\`\`tool\n${JSON.stringify({ name: c.function!.name, args })}\n\`\`\``;
+    })
+    .join("");
+}
+
 function wireMessage(m: ChatMessage): Record<string, unknown> {
   if (!m.images?.length) return { role: m.role, content: m.content };
   return {
@@ -65,6 +83,8 @@ function wireMessage(m: ChatMessage): Record<string, unknown> {
 
 export class OpenAICompatibleProvider implements ModelProvider {
   private readonly opts: Required<ProviderOptions>;
+  /** Set once the provider refused a request for its tools: later requests offer them in the text only. */
+  private noTools = false;
 
   constructor(
     readonly name: string,
@@ -95,6 +115,10 @@ export class OpenAICompatibleProvider implements ModelProvider {
       if (this.opts.reasoning === "openrouter") body.reasoning = effort === "on" ? { enabled: true } : { effort: effort === "xhigh" ? "high" : effort };
       else if (effort !== "on") body.reasoning_effort = effort === "xhigh" ? "high" : effort;
     }
+    if (request.tools?.length && !this.noTools) {
+      body.tools = request.tools.map((t) => ({ type: "function", function: t }));
+      body.tool_choice = "auto";
+    }
     if (request.onDelta) {
       body.stream = true;
       body.stream_options = { include_usage: true };
@@ -108,6 +132,11 @@ export class OpenAICompatibleProvider implements ModelProvider {
       try {
         return await this.once(request, () => (streamed = true));
       } catch (e) {
+        // A provider that does not take function calling refuses the request: it is sent again without it.
+        if (request.tools?.length && !this.noTools && e instanceof HttpError && e.status >= 400 && e.status < 500 && /tool|function/i.test(e.message)) {
+          this.noTools = true;
+          continue;
+        }
         if (request.signal?.aborted || streamed || attempt >= this.opts.retries || !transient(e)) throw e;
         await new Promise((r) => setTimeout(r, this.opts.backoffMs * 2 ** attempt));
       }
@@ -155,13 +184,15 @@ export class OpenAICompatibleProvider implements ModelProvider {
     }
     const json = (await res.json()) as {
       model?: string;
-      choices?: { message?: { content?: string | null; reasoning?: string | null; reasoning_content?: string | null }; finish_reason?: string | null }[];
+      choices?: { message?: { content?: string | null; reasoning?: string | null; reasoning_content?: string | null; tool_calls?: WireCall[] }; finish_reason?: string | null }[];
       usage?: Usage;
       error?: { message?: string };
     };
     if (json.error) throw new Error(`${this.name}: ${json.error.message ?? "error"}`);
-    const content = json.choices?.[0]?.message?.content;
-    if (typeof content !== "string") throw new Error(`${this.name} returned no message content`);
+    const calls = json.choices?.[0]?.message?.tool_calls ?? [];
+    const text = json.choices?.[0]?.message?.content;
+    if (typeof text !== "string" && !calls.length) throw new Error(`${this.name} returned no message content`);
+    const content = `${text ?? ""}${callsAsText(calls)}`;
     request.onDelta?.(content);
     const thinking = json.choices?.[0]?.message?.reasoning ?? json.choices?.[0]?.message?.reasoning_content;
     return {
@@ -185,11 +216,12 @@ export class OpenAICompatibleProvider implements ModelProvider {
     let reasoning = "";
     let servedModel = "";
     let reasoningTokens: number | undefined;
+    const calls: WireCall[] = [];
     const handle = (line: string) => {
       if (!line.startsWith("data:")) return;
       const data = line.slice(5).trim();
       if (!data || data === "[DONE]") return;
-      let j: { model?: string; choices?: { delta?: { content?: string | null; reasoning?: string | null; reasoning_content?: string | null }; finish_reason?: string | null }[]; usage?: Usage; error?: { message?: string } };
+      let j: { model?: string; choices?: { delta?: { content?: string | null; reasoning?: string | null; reasoning_content?: string | null; tool_calls?: WireCall[] }; finish_reason?: string | null }[]; usage?: Usage; error?: { message?: string } };
       try {
         j = JSON.parse(data);
       } catch {
@@ -209,6 +241,15 @@ export class OpenAICompatibleProvider implements ModelProvider {
         markStreamed();
         onDelta(piece);
       }
+      // Function calls stream in pieces: each call's name, then its arguments a fragment at a time.
+      for (const c of j.choices?.[0]?.delta?.tool_calls ?? []) {
+        const i = c.index ?? 0;
+        const cur = (calls[i] ??= { index: i, function: { name: "", arguments: "" } });
+        if (c.function?.name) cur.function!.name = (cur.function!.name ?? "") + c.function.name;
+        if (c.function?.arguments) cur.function!.arguments = (cur.function!.arguments ?? "") + c.function.arguments;
+        alive();
+        markStreamed();
+      }
       if (j.choices?.[0]?.finish_reason === "length") truncated = true;
       if (j.model) servedModel = j.model;
       if (j.usage) {
@@ -227,6 +268,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
       }
     }
     handle(buffer);
+    content += callsAsText(calls.filter(Boolean));
     return { content, usage, ...(truncated ? { truncated } : {}), ...(reasoning ? { reasoning } : {}), ...(servedModel ? { servedModel } : {}), ...(reasoningTokens !== undefined ? { reasoningTokens } : {}) };
   }
 

@@ -16,7 +16,7 @@
 import type { ChatMessage, ModelProvider, ReasoningEffort } from "../model/provider";
 import { framedMemory } from "./memory";
 import { checkpoint, CHECKPOINT_PREFIX } from "./suggestions";
-import { parseToolCalls, toolSpecs, toolsPrompt, truncate, visibleText, type ToolCall, type ToolResult, type ToolSpec } from "./tools";
+import { nativeTools, parseToolCalls, toolSpecs, toolsPrompt, truncate, visibleText, type ToolCall, type ToolResult, type ToolSpec } from "./tools";
 
 /** A file the person attached: its project path, and what the model is shown of it. */
 export type Attachment = { path: string; kind: "image" | "pdf" | "text" | "other"; text?: string; image?: string; note?: string };
@@ -338,6 +338,8 @@ export async function runTurn(session: ChatSession, o: TurnOptions): Promise<voi
       const r = await o.provider.chat({
         model: o.model,
         messages: trimContext(toModelMessages(system, session.messages, o.vision, session.checkpoint)),
+        // Offered through the API's function calling too: some models (Kimi among them) call tools only that way.
+        tools: nativeTools(o.tools, o.ownTools?.()),
         maxTokens: REPLY_TOKENS,
         temperature: 0.4,
         reasoningEffort: effort,
@@ -438,7 +440,7 @@ export const TOOL_CHECK = 'This is a check that your tools reach you. Call `list
 export async function checkTools(o: { provider: ModelProvider; model: string; effort?: ReasoningEffort; signal?: AbortSignal }): Promise<{ ok: boolean; message: string }> {
   const tools = toolSpecs().map((t) => t.name);
   const system = systemPrompt({ projectName: "Tool check", memory: "", tools });
-  const r = await o.provider.chat({ model: o.model, messages: toModelMessages(system, [{ role: "user", content: TOOL_CHECK, at: Date.now() }]), maxTokens: 4096, temperature: 0, reasoningEffort: o.effort, signal: o.signal });
+  const r = await o.provider.chat({ model: o.model, messages: toModelMessages(system, [{ role: "user", content: TOOL_CHECK, at: Date.now() }]), tools: nativeTools(tools), maxTokens: 4096, temperature: 0, reasoningEffort: o.effort, signal: o.signal });
   const { calls, errors } = parseToolCalls(r.content, tools);
   const said = visibleText(r.content).replace(/\s+/g, " ").slice(0, 240);
   if (calls.some((c) => c.name === "list_files")) return { ok: true, message: `${o.model} called list_files in Mack's format: its tools reach it.` };

@@ -12,12 +12,20 @@ export type ChatMessage = {
 /** How deeply a reasoning model thinks; "on" enables reasoning without naming a depth (upstream's `EffortSetting`). */
 export type ReasoningEffort = "off" | "on" | "low" | "medium" | "high" | "xhigh";
 
+/** A tool offered through the API's own function calling: its name, what it does, and a JSON schema for its arguments. */
+export type ToolDef = { name: string; description: string; parameters: Record<string, unknown> };
+
 export type ChatRequest = {
   model: string;
   messages: ChatMessage[];
   maxTokens?: number;
   temperature?: number;
   reasoningEffort?: ReasoningEffort;
+  /**
+   * Tools offered through the API's own function calling as well. Calls made that way come back in `content` as
+   * Mack's \`\`\`tool blocks, so a caller reads every call the same way, whichever form the model chose.
+   */
+  tools?: ToolDef[];
   /** Called with each piece of the answer as it streams; the response still carries the whole answer. */
   onDelta?: (text: string) => void;
   signal?: AbortSignal;

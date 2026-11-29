@@ -10,6 +10,7 @@
 // starting a proof run, which spends model budget. Nothing else touches the
 // disk, the network or a process.
 
+import type { ToolDef } from "../model/provider";
 import { existsSync } from "node:fs";
 import { mkdir, readdir, readFile, realpath, stat, writeFile } from "node:fs/promises";
 import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path";
@@ -306,6 +307,20 @@ export function visibleText(reply: string): string {
     .trim();
 }
 
+/** The tools as the API's function calling takes them: each argument a property, the ones without `?` required. */
+export function nativeTools(allowed?: string[], own: ToolSpec[] = []): ToolDef[] {
+  return toolSpecs(allowed, own).map((t) => {
+    const properties: Record<string, unknown> = {};
+    const required: string[] = [];
+    for (const [k, d] of Object.entries(t.args)) {
+      const name = k.replace(/\?$/, "");
+      properties[name] = { description: d };
+      if (!k.endsWith("?")) required.push(name);
+    }
+    return { name: t.name, description: t.description, parameters: { type: "object", properties, ...(required.length ? { required } : {}) } };
+  });
+}
+
 export function toolsPrompt(allowed?: string[], own: ToolSpec[] = []): string {
   const lines = toolSpecs(allowed, own).map((t) => {
     const args = Object.entries(t.args)
@@ -317,7 +332,7 @@ export function toolsPrompt(allowed?: string[], own: ToolSpec[] = []): string {
 \`\`\`tool
 {"name": "read_file", "args": {"path": "notes.md"}}
 \`\`\`
-The results come back in the next message. A reply with no tool block is your answer to the person and ends your turn.
+Calling a tool through your API's own function calling works too; either way the results come back in the next message. A reply with no tool call is your answer to the person and ends your turn.
 
 Tools:
 ${lines.join("\n")}`;
