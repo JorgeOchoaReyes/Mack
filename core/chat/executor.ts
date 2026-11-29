@@ -119,7 +119,7 @@ async function run(call: ToolCall, c: ExecutorContext): Promise<string> {
     case "web_search":
       return webSearch(str(a.query, "query"), c.signal);
     case "fetch_url":
-      return fetchUrl(str(a.url, "url"), c.signal);
+      return fetchUrl(str(a.url, "url"), c.signal, typeof a.offset === "number" ? a.offset : Number(a.offset) || 0);
     case "start_proof": {
       if (!c.startProof) throw new Error("proof runs are not available here");
       const path = str(a.path, "path");

@@ -62,7 +62,7 @@ export const TOOL_SPECS: ToolSpec[] = [
     protected: false,
   },
   { name: "web_search", description: "Search the web; returns titles, links and snippets.", args: { query: "search terms" }, protected: false },
-  { name: "fetch_url", description: "Fetch a web page or PDF over https and return its text.", args: { url: "https URL" }, protected: false },
+  { name: "fetch_url", description: "Fetch a web page or PDF over https and return its text, 20,000 characters at a time; a longer page says the offset of its next part.", args: { url: "https URL", "offset?": "character to start from, for the next part of a long page; default 0" }, protected: false },
   {
     name: "start_proof",
     description: "Start a proof run on a frozen .lean file of the project with the prover (spends model budget). Needs the person's approval. Returns the outcome and the proof if found.",

@@ -2,7 +2,7 @@
 // DuckDuckGo's HTML endpoint, which needs no key; fetching takes https URLs
 // only, follows a bounded number of redirects, and returns text.
 
-import { pdfText, truncate } from "./tools";
+import { pdfText } from "./tools";
 
 const UA = "Mozilla/5.0 (Windows NT 10.0; Win64; x64) Mack/0.1 (+https://github.com/JorgeOchoaReyes/Mack)";
 
@@ -117,7 +117,21 @@ export function htmlText(html: string): string {
     .trim();
 }
 
-export async function fetchUrl(url: string, signal?: AbortSignal): Promise<string> {
+/** The most of a page one fetch_url call returns; a longer one is read in parts with `offset`. */
+export const PAGE_PART = 20_000;
+
+/** One part of a page's text: `offset` characters in, at most PAGE_PART long, saying how to read the next part. */
+export function pagePart(text: string, url: string, offset = 0): string {
+  const at = Math.max(0, Math.floor(offset));
+  if (at >= text.length) return `(The page has ${text.length.toLocaleString("en-US")} characters; nothing at offset ${at}.)`;
+  const part = text.slice(at, at + PAGE_PART);
+  const end = at + part.length;
+  const head = at > 0 ? `(Characters ${at.toLocaleString("en-US")}–${end.toLocaleString("en-US")} of ${text.length.toLocaleString("en-US")}.)\n` : "";
+  const more = end < text.length ? `\n… (${(text.length - end).toLocaleString("en-US")} more characters: call fetch_url with {"url": ${JSON.stringify(url)}, "offset": ${end}} for the next part)` : "";
+  return `${head}${part}${more}`;
+}
+
+export async function fetchUrl(url: string, signal?: AbortSignal, offset = 0): Promise<string> {
   let u: URL;
   try {
     u = new URL(url);
@@ -131,7 +145,7 @@ export async function fetchUrl(url: string, signal?: AbortSignal): Promise<strin
   const type = res.headers.get("content-type") ?? "";
   const body = new Uint8Array(await res.arrayBuffer());
   if (body.byteLength > 30_000_000) throw new Error("the response is too large");
-  if (type.includes("pdf") || u.pathname.toLowerCase().endsWith(".pdf")) return truncate(await pdfText(body));
+  if (type.includes("pdf") || u.pathname.toLowerCase().endsWith(".pdf")) return pagePart(await pdfText(body), url, offset);
   const text = new TextDecoder().decode(body);
-  return truncate(type.includes("html") || /<html/i.test(text.slice(0, 500)) ? htmlText(text) : text);
+  return pagePart(type.includes("html") || /<html/i.test(text.slice(0, 500)) ? htmlText(text) : text, url, offset);
 }
