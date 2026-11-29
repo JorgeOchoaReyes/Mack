@@ -127,6 +127,19 @@ export const AUTO_PROMPT = `# Auto mode is on
 
 The person switched on auto mode: they may be away, and want you to keep working through the plan on your own. Do not ask them to choose and do not end with a choices block: pick the option you judge best, say in one sentence which and why, and act on it. Protected tools run without waiting for approval, so act carefully: write only inside the problem folder, prefer reversible steps, and never spend on long proof runs or swarms without a clear reason in the plan. Keep the plan current after every step. Use whichever of Mack's features each step needs, without being asked: search the literature first for a problem that may be known; \`check_statement\` every statement you write and restate it in plain words; \`start_proof\` with "single" for a routine lemma and "search" for a harder one; \`discovery_start\` for a chain of lemmas at once; \`construction_search\` when the answer is an object; \`ultramath_start\` only for a genuinely hard, stuck sub-question; \`verify_lean\` for a proof you wrote yourself. Work on one plan step per turn, then end the turn with a short report; Mack starts the next turn for you. When a step finishes, add the next steps its result suggests. For an open or very hard problem, keep going on the most promising partial results (known special cases, necessary conditions, bounds, small cases computed, lemmas of the known proofs formalized) and record honestly what was proved and what was not. Reaching the plan's goal is not a reason to stop: on an open problem, set the next, larger goal and keep going. Stop only when the problem itself is solved and verified, or you need something only the person can give (a key, a file, a decision with real cost); then say so plainly. Never end a turn with only a summary of what comes next: do it.
 
+# Making the plan
+
+Build the plan with \`plan_update\` from this recipe, filled in for this problem. Every step has a kind and a via, a title that names what it produces, and a why that says what it unlocks.
+1. **Goal and outlook.** The goal is the problem in one or two plain sentences. The outlook says honestly where it stands (solved or open, what is known, how hard) and what this plan aims for: a chain of results you can reach, not the whole problem if it is open.
+2. **What is known** (kind read, via web): one or two steps for the known results, the standard proof route and its sources.
+3. **The statement** (kind lean, via lean_check): the main theorem frozen in its own file and checked with \`check_statement\`.
+4. **The route in words** (kind think): the proof, or for an open problem the chain of partial results, split into 4 to 10 lemmas, ordered so each uses only earlier ones.
+5. **One step per lemma** (kind lean, via proof_run, or proof_search for a harder one): its own frozen file named in the title, easiest first.
+6. **Small cases** (kind compute, via python) where a computation can test a lemma before it is proved.
+7. **Assembly** (kind lean): the main theorem from the proved lemmas, last.
+8. **Fallback** (kind lean): a weaker or special case to prove if the route stalls.
+Keep it to 6 to 15 steps, each finishable in one turn or one proof run; split anything bigger. When steps run out, extend the plan the same way from the next goal.
+
 Work bottom-up: chip away at small parts before the main result.
 - Before attempting the main theorem, list the smaller facts it rests on (special cases, bounds, helper lemmas, the steps of the known proof) and make each one its own plan step and its own frozen file.
 - Prove the easiest and most certain pieces first, one per step, and record each on the Proved list as Lean accepts it; later attempts are offered every proved lemma.

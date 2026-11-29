@@ -30,12 +30,16 @@ export const MAX_EXTEND_ASKS = 2;
 export const FAILED_TURN =
   "The last turn failed with an error (above). Continue from where it stopped: take the next step with your tools, working around the error if it was caused by a call you made.";
 export const MAKE_PLAN =
-  "Make a plan for this problem with plan_update: small steps that build up to the main result, the easiest lemmas and special cases first, the main theorem last. Then start on the first step with your tools in this same turn.";
+  "Make the plan with plan_update, following \"Making the plan\" in your instructions: goal and outlook, what is known, the statement frozen in Lean, the route split into small lemmas (easiest lemmas and special cases first, the main theorem last), small cases, assembly and a fallback. Then start on the first step with your tools in this same turn.";
 
 const STOP_ONLY_IF =
   "Stop only if the problem itself (not just this plan's goal) is completely solved and verified, or if you cannot go on without something only the person can give (a key, a file, a decision with real cost); then say exactly that.";
 
-export const EXTEND_PLAN = `Every step of the plan is done, stuck or dropped. That ends this plan, not the work: do not write a summary and stop. If the plan's goal is reached but the problem is still open, set the next, larger goal with plan_update and add its steps; the next result your last report points to is the obvious first one. Make the new steps small: the lemmas and special cases the next result rests on, easiest first, each its own frozen file, before the result itself. Then start the first new step with your tools in this same turn. ${STOP_ONLY_IF}`;
+/** Sent once when a fresh plan has no Lean step: a plan of reading and thinking alone proves nothing. */
+export const REWORK_PLAN =
+  'The plan has no Lean step yet, so nothing in it can be proved. Rework it with plan_update following "Making the plan" in your instructions: freeze the main statement in Lean, split the route into small lemmas, one Lean step each (easiest first), with the main theorem last. Then start on the first step in this same turn.';
+
+export const EXTEND_PLAN = `Every step of the plan is done, stuck or dropped. That ends this plan, not the work: do not write a summary and stop. If the plan's goal is reached but the problem is still open, set the next, larger goal with plan_update and add its steps; the next result your last report points to is the obvious first one. Build the new steps the way "Making the plan" in your instructions says: the lemmas and special cases the next result rests on, easiest first, each its own frozen file, before the result itself. Then start the first new step with your tools in this same turn. ${STOP_ONLY_IF}`;
 
 /** A sentence of the reply that names further work, to hand back to the model. */
 export function namedNextWork(reply: string): string | undefined {
@@ -62,6 +66,8 @@ export function autopilotNext(o: { plan: Plan; failed: boolean; extendAsks: numb
   if ((o.idle ?? 0) > 0 && o.extendAsks === 0) return { message: IDLE_TURN, extendAsks: 0 };
   const open = o.plan.steps.filter((x) => x.status === "todo" || x.status === "doing");
   if (!o.plan.steps.length) return { message: MAKE_PLAN, extendAsks: 0 };
+  // A fresh plan (nothing started) without a single Lean step is sent back once, before work starts on it.
+  if (open.length && !o.plan.steps.some((x) => x.kind === "lean") && o.plan.steps.every((x) => x.status === "todo")) return { message: REWORK_PLAN, extendAsks: 0 };
   if (open.length) return { message: `Continue with the plan: take the next open step (${open[0].id}: ${open[0].title}), or the most useful one, with your tools in this turn, and report briefly. If it is too big to prove in one go, or has failed before, split it into smaller lemmas with plan_update and prove those first.`, extendAsks: 0 };
   if (o.extendAsks >= MAX_EXTEND_ASKS)
     return { stop: `every plan step is done, stuck or dropped, and the assistant added no new step after being asked ${MAX_EXTEND_ASKS} times` };
