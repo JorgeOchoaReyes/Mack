@@ -268,10 +268,14 @@ export class OpenAICompatibleProvider implements ModelProvider {
     if (!res.ok) throw new Error(`${this.name} returned ${res.status}: ${(await res.text()).slice(0, 500)}`);
     // A catalogue that also lists image, audio or video models marks each with its `type`; only chat models are offered.
     const json = (await res.json()) as { data?: { id?: string; type?: string }[] };
-    return (json.data ?? [])
-      .filter((m) => m.type === undefined || m.type === "text")
-      .map((m) => m.id)
-      .filter((id): id is string => typeof id === "string")
-      .sort();
+    return (
+      (json.data ?? [])
+        .filter((m) => m.type === undefined || m.type === "text")
+        .map((m) => m.id)
+        .filter((id): id is string => typeof id === "string")
+        // Google lists `models/gemini-…` (and its embedding, image and speech models), but chat takes the bare id.
+        .flatMap((id) => (id.startsWith("models/") ? (/embedding|imagen|veo|aqa|tts|image-generation/.test(id) ? [] : [id.slice("models/".length)]) : [id]))
+        .sort()
+    );
   }
 }

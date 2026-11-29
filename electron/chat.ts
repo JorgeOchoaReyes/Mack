@@ -1017,7 +1017,7 @@ export function registerChat(d: Deps): ChatControl {
     writeFileSync(f, `${JSON.stringify({ slug }, null, 2)}\n`);
     return slug;
   };
-  const CLOUD_PROVIDERS = ["cheaperinference", "openrouter", "fireworks"] as const;
+  const CLOUD_PROVIDERS = ["cheaperinference", "openrouter", "fireworks", "gemini"] as const;
   ipcMain.handle("cloud:send", async (_e, projectId: string, sessionId: string | null, o: { hours?: number; budget?: number; effort?: "low" | "medium" | "high" }) => {
     const p = project(projectId);
     const s = d.readSettings();

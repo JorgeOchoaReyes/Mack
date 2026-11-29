@@ -27,7 +27,7 @@ on:
       provider:
         description: Provider
         type: choice
-        options: [cheaperinference, openrouter, fireworks]
+        options: [cheaperinference, openrouter, fireworks, gemini]
         default: cheaperinference
       model:
         description: Model (pick "custom" to type any other id below)
@@ -140,6 +140,7 @@ jobs:
           FIREWORKS_API_KEY: ${{ secrets.FIREWORKS_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           CHEAPER_INFERENCE_API_KEY: ${{ secrets.CHEAPER_INFERENCE_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           if [ "$IN_MODE" = assistant ]; then
             node dist-electron/scripts/run-research-agent.js \

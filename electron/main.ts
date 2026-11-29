@@ -182,7 +182,7 @@ export type RunSummary = Pick<RunRecord, "id" | "projectId" | "file" | "startedA
 
 const DEFAULTS: Settings = {
   provider: "fireworks",
-  models: { fireworks: "", openrouter: "", cheaperinference: "", litellm: "", custom: "" },
+  models: { fireworks: "", openrouter: "", cheaperinference: "", gemini: "", litellm: "", custom: "" },
   customBaseUrl: "http://localhost:11434/v1",
   litellmBaseUrl: "http://localhost:4000/v1",
   leanWorkspace: DEFAULT_WORKSPACE,

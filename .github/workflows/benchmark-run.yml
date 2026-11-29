@@ -42,7 +42,7 @@ on:
       provider:
         description: Provider
         type: choice
-        options: [openrouter, fireworks, cheaperinference]
+        options: [openrouter, fireworks, cheaperinference, gemini]
         default: openrouter
       model:
         description: Model (pick "custom" to type any other id below)
@@ -159,6 +159,7 @@ jobs:
           FIREWORKS_API_KEY: ${{ secrets.FIREWORKS_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           CHEAPER_INFERENCE_API_KEY: ${{ secrets.CHEAPER_INFERENCE_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         # Then one tiny real call per model with the run's exact settings: a provider that refuses the reply limit,
         # the temperature or the thinking level stops the run here, before any machine starts (a fraction of a cent).
         run: node dist-electron/scripts/check-model.js --provider "$IN_PROVIDER" --model "$IN_MODEL" --prover "$IN_PROVER" --effort "$IN_EFFORT" --max-tokens "$IN_MAX_TOKENS"
@@ -221,6 +222,7 @@ jobs:
           FIREWORKS_API_KEY: ${{ secrets.FIREWORKS_API_KEY }}
           OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
           CHEAPER_INFERENCE_API_KEY: ${{ secrets.CHEAPER_INFERENCE_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: |
           # The release this code is, for the run's record (package.json is only versioned at release time).
           MACK_VERSION=$(gh release view --repo "$GITHUB_REPOSITORY" --json tagName -q .tagName 2>/dev/null || true)

@@ -78,7 +78,7 @@ export async function projectFiles(folder: string): Promise<{ path: string; cont
   return out;
 }
 
-export type HandoffSettings = { provider: "cheaperinference" | "openrouter" | "fireworks"; model: string; effort: "low" | "medium" | "high"; hours: number; budget: number; parallel?: number };
+export type HandoffSettings = { provider: "cheaperinference" | "openrouter" | "fireworks" | "gemini"; model: string; effort: "low" | "medium" | "high"; hours: number; budget: number; parallel?: number };
 
 /**
  * Send the project to GitHub and start a research session on it. Returns the branch it went on and the page that
