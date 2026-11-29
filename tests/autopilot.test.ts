@@ -68,3 +68,29 @@ describe("Autopilot turns that do nothing", () => {
     expect(r.errors[0]).toMatch(/`read` is not one of your tools.*list_files, read_file/);
   });
 });
+
+describe("Autopilot works bottom-up", () => {
+  it("tells the model to prove the small pieces before the main result, and to split what fails", async () => {
+    const { AUTO_PROMPT } = await import("../core/chat/agent");
+    expect(AUTO_PROMPT).toMatch(/Work bottom-up/);
+    expect(AUTO_PROMPT).toMatch(/fails twice is too big: split it/);
+    expect(MAKE_PLAN).toMatch(/easiest lemmas and special cases first, the main theorem last/);
+    expect(EXTEND_PLAN).toMatch(/easiest first/);
+    const r = autopilotNext({ plan: plan(step("1", "todo")), failed: false, extendAsks: 0 });
+    expect("message" in r && r.message).toMatch(/split it into smaller lemmas/);
+  });
+});
+
+describe("Autopilot's plan", () => {
+  it("follows a recipe, and a fresh plan without a Lean step is sent back once", async () => {
+    const { AUTO_PROMPT } = await import("../core/chat/agent");
+    const { REWORK_PLAN } = await import("../core/chat/autopilot");
+    expect(AUTO_PROMPT).toMatch(/# Making the plan[\s\S]*One step per lemma[\s\S]*Assembly[\s\S]*Fallback/);
+    expect(MAKE_PLAN).toMatch(/Making the plan/);
+    const words = (status: PlanStep["status"]): PlanStep => ({ id: "1", title: "read", kind: "read", status });
+    expect(autopilotNext({ plan: plan(words("todo")), failed: false, extendAsks: 0 })).toEqual({ message: REWORK_PLAN, extendAsks: 0 });
+    // Once work on it started, the plan is left to the model.
+    const going = autopilotNext({ plan: plan(words("done"), words("todo")), failed: false, extendAsks: 0 });
+    expect("message" in going && going.message).toMatch(/^Continue with the plan/);
+  });
+});

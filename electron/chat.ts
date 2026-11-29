@@ -1028,11 +1028,13 @@ export function registerChat(d: Deps): ChatControl {
     return { url: r.url, slug: r.slug };
   });
 
-  /** Empty the plan: goal, outlook and steps. The Proved list stays: Lean verified those. */
+  /**
+   * Empty the plan: goal, outlook, steps and the Proved list. The Lean files stay in the folder. The Proved list is
+   * stored empty, not left out, so it is not rebuilt from the chats' old verdicts.
+   */
   ipcMain.handle("plan:clear", async (_e, projectId: string) => {
     const p = project(projectId);
-    const cur = await planOf(p);
-    const next: Plan = { goal: "", outlook: "", steps: [], updatedAt: Date.now(), ...(cur.proved?.length ? { proved: cur.proved } : {}) };
+    const next: Plan = { goal: "", outlook: "", steps: [], updatedAt: Date.now(), proved: [] };
     await writePlan(p.folder, next);
     plans.set(p.id, next);
     for (const l of live.values()) autoExtendAsks.delete(l.session.id);
