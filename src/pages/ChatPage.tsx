@@ -626,7 +626,7 @@ function dayGroup(t: number): string {
 
 type Item =
   | { kind: "user"; m: Extract<StoredMessage, { role: "user" }>; index: number }
-  | { kind: "assistant"; text: string; index: number }
+  | { kind: "assistant"; text: string; index: number; at: number }
   | { kind: "activity"; results: ToolOutcome[]; index: number };
 
 /** The stored messages as the person reads them: tool work between two answers folded into one activity line. */
@@ -638,7 +638,7 @@ function items(messages: StoredMessage[]): Item[] {
       out.push({ kind: "user", m, index });
     } else if (m.role === "assistant") {
       const text = visible(m.content);
-      if (text) out.push({ kind: "assistant", text, index });
+      if (text) out.push({ kind: "assistant", text, index, at: m.at });
     } else {
       const last = out[out.length - 1];
       if (last?.kind === "activity") last.results.push(...m.results);
@@ -646,6 +646,19 @@ function items(messages: StoredMessage[]): Item[] {
     }
   });
   return out;
+}
+
+/** When a message was sent: the time, with the date when it is not today; the full date and time on hover. */
+function Stamp({ at }: { at?: number }) {
+  if (!at) return null;
+  const d = new Date(at);
+  const today = new Date().toDateString() === d.toDateString();
+  const time = d.toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  return (
+    <time className="msg-time" dateTime={d.toISOString()} title={d.toLocaleString()}>
+      {today ? time : `${d.toLocaleDateString([], { month: "short", day: "numeric", ...(d.getFullYear() === new Date().getFullYear() ? {} : { year: "numeric" }) })}, ${time}`}
+    </time>
+  );
 }
 
 function Conversation({ messages, projectId, secretMarks, busy, onChoose, onOpenInProve }: { messages: StoredMessage[]; projectId: string; secretMarks: Record<number, Finding[]>; busy: boolean; onChoose: (choice: string) => void; onOpenInProve: (path: string) => void }) {
@@ -683,6 +696,7 @@ function Conversation({ messages, projectId, secretMarks, busy, onChoose, onOpen
                   </div>
                 )}
                 {mark}
+                <Stamp at={it.at} />
               </div>
             </div>
           );
@@ -695,6 +709,7 @@ function Conversation({ messages, projectId, secretMarks, busy, onChoose, onOpen
               <span>
                 <b>Mack</b> asked the assistant to act on what it said instead of only describing it.
               </span>
+              <Stamp at={m.at} />
             </div>
           );
         if (m.source === "auto")
@@ -704,6 +719,7 @@ function Conversation({ messages, projectId, secretMarks, busy, onChoose, onOpen
               <span>
                 <b>Autopilot</b> {m.content.split("\n")[0].slice(0, 200)}
               </span>
+              <Stamp at={m.at} />
             </div>
           );
         if (m.source === "reminder" || m.source === "job")
@@ -713,6 +729,7 @@ function Conversation({ messages, projectId, secretMarks, busy, onChoose, onOpen
               <span>
                 <b>{m.source === "reminder" ? "Reminder" : "Background work"}</b> {m.content.split("\n")[0].slice(0, 300)}
               </span>
+              <Stamp at={m.at} />
             </div>
           );
         return (
@@ -729,6 +746,7 @@ function Conversation({ messages, projectId, secretMarks, busy, onChoose, onOpen
                 </div>
               )}
               {mark}
+              <Stamp at={m.at} />
             </div>
           </div>
         );

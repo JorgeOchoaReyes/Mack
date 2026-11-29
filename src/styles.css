@@ -569,6 +569,9 @@ body:has(.resizer.dragging) { cursor: col-resize; user-select: none; }
 .composer-input { display: block; width: 100%; border: 0; outline: none; resize: none; background: transparent; color: var(--text); font: inherit; font-size: 14.5px; line-height: 1.5; padding: 14px 16px 6px; min-height: 26px; max-height: 33vh; }
 .composer-files { display: flex; flex-wrap: wrap; gap: 6px; padding: 10px 14px 0; }
 .msg .composer-files { padding: 8px 0 0; }
+.msg-time { display: block; margin-top: 4px; font-size: 11px; color: var(--muted); opacity: 0.75; font-variant-numeric: tabular-nums; }
+.msg.user .msg-time { text-align: right; }
+.event-note .msg-time { display: inline; margin: 0 0 0 auto; padding-left: 8px; white-space: nowrap; }
 .composer-bar { display: flex; align-items: center; gap: 4px; padding: 6px 8px 8px 10px; }
 .composer-tool { display: inline-flex; align-items: center; gap: 5px; height: 30px; min-width: 30px; justify-content: center; padding: 0 7px; border: 0; border-radius: 8px; background: transparent; color: var(--muted); cursor: pointer; font-size: 12.5px; transition: background 120ms, color 120ms; }
 .composer-tool:hover:not(:disabled) { background: var(--sunken); color: var(--text); }
