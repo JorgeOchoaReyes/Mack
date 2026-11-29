@@ -152,7 +152,27 @@ export function registerChat(d: Deps): ChatControl {
     const f = join(sessionsDir(projectId), `${safeId(id)}.json`);
     return existsSync(f) ? (JSON.parse(readFileSync(f, "utf8")) as ChatSession) : null;
   };
-  const saveSession = (s: ChatSession) => writeFileSync(join(sessionsDir(s.projectId), `${s.id}.json`), JSON.stringify(s));
+  /** Saves waiting to be written, per chat (saveSoon). */
+  const pendingSaves = new Map<string, ReturnType<typeof setTimeout>>();
+  const saveSession = (s: ChatSession) => {
+    const t = pendingSaves.get(s.id);
+    if (t) clearTimeout(t), pendingSaves.delete(s.id);
+    writeFileSync(join(sessionsDir(s.projectId), `${s.id}.json`), JSON.stringify(s));
+  };
+  /**
+   * Save a chat within a second, once for however many events arrive in it: a long chat is megabytes, and writing it
+   * on every tool call blocked the app. The end of a turn saves at once (saveSession), so nothing is lost.
+   */
+  const saveSoon = (s: ChatSession) => {
+    if (pendingSaves.has(s.id)) return;
+    pendingSaves.set(
+      s.id,
+      setTimeout(() => {
+        pendingSaves.delete(s.id);
+        saveSession(s);
+      }, 1000),
+    );
+  };
 
   /** Every window hears every chat: a reminder or a finished job can start a turn when no window asked. */
   /** Each problem's plan, kept in memory so the assistant's instructions can read it synchronously. */
@@ -454,7 +474,7 @@ export function registerChat(d: Deps): ChatControl {
           onEvent: (event) => {
             if (event.type !== "delta") {
               session.updatedAt = Date.now();
-              saveSession(session);
+              saveSoon(session);
             }
             send({ sessionId: session.id, event });
           },

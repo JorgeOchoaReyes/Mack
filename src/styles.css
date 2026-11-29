@@ -1185,3 +1185,11 @@ button.plan-proved-head { all: unset; box-sizing: border-box; cursor: pointer; d
 button.plan-proved-head:hover { filter: brightness(1.15); }
 button.plan-proved-head:focus-visible { outline: 2px solid var(--accent-edge); outline-offset: 2px; }
 button.plan-proved-head .chev { color: var(--muted); transition: transform 0.12s ease; }
+
+
+/* A long chat stays fast to type in: the message box sizes itself (no script measuring it on every key, which made the
+   browser lay out the whole conversation), and the conversation's layout is kept apart from the box's. */
+.composer-input { field-sizing: content; }
+.chat-scroll { contain: strict; }
+.show-earlier { all: unset; cursor: pointer; align-self: center; width: fit-content !important; margin: 4px auto 8px; padding: 6px 14px; border-radius: 99px; border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--muted); font-size: 12.5px; }
+.show-earlier:hover { color: var(--text); border-color: var(--accent-edge); }
