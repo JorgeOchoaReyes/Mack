@@ -1101,8 +1101,42 @@ export function registerChat(d: Deps): ChatControl {
     const folder = notebookText(await projectFiles(p.folder));
     const chat = sess ? chatMarkdown(sess) : undefined;
     const session = sess ? JSON.stringify({ ...sess, id: "shared", auto: false }) : undefined;
-    const r = await openCommunityPr(token, target, slug, (free, login) => copyDraft({ slug: free, title: p.name, plan, folder, chat, session, contributor: login }), "research-share");
-    return { url: r.url, slug: r.slug, ...(paper ? { paper } : {}) };
+    // Shared before: the same folder is updated, when it is this account's (or, naming no one, the repo owner's).
+    const shareFile = join(p.folder, ".mack", "share.json");
+    let shared: string | undefined;
+    try {
+      shared = (JSON.parse(readFileSync(shareFile, "utf8")) as { slug?: string }).slug;
+    } catch {
+      shared = undefined;
+    }
+    const update = {
+      slug: shared ?? slug,
+      ownerFile: "problem.json",
+      prune: "notebook/",
+      canUpdate: (problemJson: string | undefined, login: string) => {
+        let by: unknown;
+        try {
+          by = problemJson ? (JSON.parse(problemJson) as { by?: unknown }).by : undefined;
+        } catch {
+          return false;
+        }
+        return typeof by === "string" ? by.toLowerCase() === login.toLowerCase() : login.toLowerCase() === COMMUNITY_REPO.owner.toLowerCase();
+      },
+    };
+    const r = await openCommunityPr(
+      token,
+      target,
+      slug,
+      (free, login, updating) => {
+        const d = copyDraft({ slug: free, title: p.name, plan, folder, chat, session, contributor: login });
+        return updating ? { ...d, title: `Research update: ${p.name}`, body: `${d.body}\n\nThis updates \`research/${free}/\`: files no longer in the problem folder are removed from its notebook.` } : d;
+      },
+      "research-share",
+      update,
+    );
+    mkdirSync(join(p.folder, ".mack"), { recursive: true });
+    writeFileSync(shareFile, `${JSON.stringify({ slug: r.slug, url: r.url, at: new Date().toISOString() }, null, 2)}\n`);
+    return { url: r.url, slug: r.slug, updated: r.updated, ...(paper ? { paper } : {}) };
   });
 
   /**

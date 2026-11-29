@@ -47,6 +47,12 @@ repository (from a fork for anyone but its owner):
   that repository. The research page lists the problem and links there; Mack's CI checks
   nothing of it, and says so.
 
+Sharing the same problem again updates its folder in a new pull request instead of making a
+second one (the app remembers the folder in `.mack/share.json`): files no longer in the problem
+folder are removed from its `notebook/`, and what research sessions added beside it (`traces/`,
+`progress.json`) stays. Only the account that shared it (or, for a problem naming no one, the
+repository's owner) updates a folder this way; anyone else gets a folder of their own.
+
 ## Traces
 
 Every session keeps its full trace in the problem folder, `traces/<session>.jsonl.gz`: one JSON

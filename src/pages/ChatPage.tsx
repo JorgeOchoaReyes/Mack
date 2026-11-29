@@ -1156,7 +1156,7 @@ function ShareToMack({ projectId, sessionId, chatTitle }: { projectId: string; s
       {error && <div className="notice notice-bad">{error}</div>}
       {done && (
         <div className="notice notice-ok">
-          Pull request opened on the Mack repository ({done.slug}).{" "}
+          Pull request opened on the Mack repository: {done.updated ? `an update of research/${done.slug}` : `research/${done.slug}`}.{" "}
           <button className="link" onClick={() => void api.openExternal(done.url)}>
             Review it on GitHub <ExternalLink size={12} />
           </button>
