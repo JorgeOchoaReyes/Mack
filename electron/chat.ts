@@ -17,6 +17,7 @@ import { proofPath, type ProofPath } from "../core/chat/path";
 import { listWalkthroughs, parseWalkthrough, proofHash, proofsHash, readWalkthrough, readWalkthroughById, saveWalkthrough, SHOWME_ALL_PROMPT, SHOWME_PROMPT, showmeAllRequest, showmeRequest, type StoredWalkthrough, type Walkthrough } from "../core/showme";
 import { listSkills, loadSkill, SKILL_DIR } from "../core/chat/skills";
 import { suggestNext, suggestTitle, type Transcript } from "../core/chat/suggestions";
+import { autopilotNext, lastAssistantText } from "../core/chat/autopilot";
 import { pullFromCloud, sendToCloud } from "../core/handoff";
 import { researchSlug } from "../core/research-store";
 import { confine, imageDataUrl, imageType, MAX_IMAGE_BYTES, pdfText, registerTools, SUB_AGENT_TOOLS, toolSpecs, truncate, type ToolCall } from "../core/chat/tools";
@@ -421,7 +422,7 @@ export function registerChat(d: Deps): ChatControl {
             (ev) => {
               if (ev.type === "status") send({ sessionId: session.id, event: { type: "status", message: ev.message } });
             },
-            { projectId: session.projectId, file: path },
+            { projectId: session.projectId, file: path, signal: ctl.signal },
           );
           const solved = record.events.find((x): x is Extract<RunEvent, { type: "solved" }> => x.type === "solved");
           return solved
@@ -477,8 +478,8 @@ export function registerChat(d: Deps): ChatControl {
 
   /** How many turns auto mode has started in a row for each chat; the person's own message resets it. */
   const autoTurns = new Map<string, number>();
-  /** Chats Autopilot has already asked to extend a plan with no open steps; asked again only after new steps appear. */
-  const autoExtendAsked = new Set<string>();
+  /** Turns in a row Autopilot has asked each chat to extend a plan with no open steps (core/chat/autopilot.ts). */
+  const autoExtendAsks = new Map<string, number>();
   /** Turns in a row that failed (a model or network error) on Autopilot. */
   const autoFailures = new Map<string, number>();
 
@@ -486,7 +487,7 @@ export function registerChat(d: Deps): ChatControl {
   async function continueAuto(p: Project, session: ChatSession, failed = false): Promise<void> {
     const stop = (why: string) => {
       autoTurns.delete(session.id);
-      autoExtendAsked.delete(session.id);
+      autoExtendAsks.delete(session.id);
       autoFailures.delete(session.id);
       send({ sessionId: session.id, autoStopped: why });
       void afterTurn(p.id, session);
@@ -498,30 +499,15 @@ export function registerChat(d: Deps): ChatControl {
     autoFailures.set(session.id, failures);
     if (failures > 2) return stop("Autopilot stopped: the last three turns failed (see the errors above). Send a message to try again.");
     const plan = await planOf(p);
-    const open = plan.steps.filter((x) => x.status === "todo" || x.status === "doing");
-    // A finished plan is not finished work: a new request, or a goal not yet reached, needs new steps. Ask once;
-    // if the turn after that adds none, the work is done.
-    const exhausted = plan.steps.length > 0 && open.length === 0;
-    if (!exhausted) autoExtendAsked.delete(session.id);
-    else if (autoExtendAsked.has(session.id)) return stop("Autopilot paused: every plan step is done, stuck or dropped, and the assistant added no new step when asked. If the work is not finished, send a message saying what to do next.");
-    else autoExtendAsked.add(session.id);
     const fresh = loadSession(p.id, session.id);
     if (!fresh?.auto || live.has(session.id)) return;
+    const next = autopilotNext({ plan, failed, extendAsks: autoExtendAsks.get(session.id) ?? 0, lastReply: lastAssistantText(fresh.messages) });
+    if ("stop" in next) return stop(`Autopilot paused: ${next.stop}. If the work is not finished, send a message saying what to do next.`);
+    autoExtendAsks.set(session.id, next.extendAsks);
     autoTurns.set(session.id, n);
     await new Promise((r) => setTimeout(r, failed ? 20_000 : 1500));
     if (live.has(session.id) || !loadSession(p.id, session.id)?.auto) return;
-    fresh.messages.push({
-      role: "user",
-      at: Date.now(),
-      source: "auto",
-      content: failed
-        ? "The last turn failed with an error (above). Continue from where it stopped: take the next step with your tools, working around the error if it was caused by a call you made."
-        : !plan.steps.length
-          ? "Make a plan for this problem with plan_update, then start on its first step with your tools in this same turn."
-          : exhausted
-            ? "Every step of the plan is done, stuck or dropped. If the person's latest request or the goal is not finished, add the next steps with plan_update now and start on the first one with your tools in this same turn. If it is finished, or nothing promising remains, say so plainly and add no steps."
-            : `Continue with the plan: take the next open step (${open[0].id}: ${open[0].title}), or the most useful one, with your tools in this turn, and report briefly.`,
-    });
+    fresh.messages.push({ role: "user", at: Date.now(), source: "auto", content: next.message });
     saveSession(fresh);
     try {
       startTurn(p.id, fresh);
@@ -800,6 +786,7 @@ export function registerChat(d: Deps): ChatControl {
     sess.auto = on === true;
     saveSession(sess);
     autoTurns.delete(sess.id);
+    autoExtendAsks.delete(sess.id);
     if (sess.auto) {
       for (const w of [...pending.values()]) if (w.approval.sessionId === sess.id) w.resolve(true);
       if (!l) void continueAuto(project(sess.projectId), sess);
@@ -839,7 +826,7 @@ export function registerChat(d: Deps): ChatControl {
     const message: StoredMessage = { role: "user", content: text, at: Date.now(), source: "person", ...(attachments.length ? { attachments } : {}) };
     if (sessionId) {
       autoTurns.delete(sessionId);
-      autoExtendAsked.delete(sessionId);
+      autoExtendAsks.delete(sessionId);
       autoFailures.delete(sessionId);
     }
     const l = sessionId ? live.get(sessionId) : undefined;

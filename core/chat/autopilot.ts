@@ -1,0 +1,58 @@
+// What Autopilot says between turns, on this computer (electron/chat.ts) and on
+// GitHub's machines (scripts/run-research-agent.ts) alike.
+//
+// A finished plan is not finished work. On an open problem the model tends to
+// reach its own small goal, write a summary naming the next result, and stop.
+// So when every step is done Autopilot asks it to set the next goal and go on,
+// more firmly each time, and stops only after it has refused MAX_EXTEND_ASKS times.
+
+import type { Plan } from "./plan";
+
+/** Turns in a row Autopilot asks for new steps on a finished plan before it stops. */
+export const MAX_EXTEND_ASKS = 2;
+
+export const FAILED_TURN =
+  "The last turn failed with an error (above). Continue from where it stopped: take the next step with your tools, working around the error if it was caused by a call you made.";
+export const MAKE_PLAN = "Make a plan for this problem with plan_update, then start on its first step with your tools in this same turn.";
+
+const STOP_ONLY_IF =
+  "Stop only if the problem itself (not just this plan's goal) is completely solved and verified, or if you cannot go on without something only the person can give (a key, a file, a decision with real cost); then say exactly that.";
+
+export const EXTEND_PLAN = `Every step of the plan is done, stuck or dropped. That ends this plan, not the work: do not write a summary and stop. If the plan's goal is reached but the problem is still open, set the next, larger goal with plan_update and add its steps; the next result your last report points to is the obvious first one. Then start the first new step with your tools in this same turn. ${STOP_ONLY_IF}`;
+
+/** A sentence of the reply that names further work, to hand back to the model. */
+export function namedNextWork(reply: string): string | undefined {
+  const text = reply.replace(/```[\s\S]*?```/g, " ").replace(/\s+/g, " ");
+  const m = /[^.!?]*\b(next|follow-up|natural continuation|remains? open|still open|not (?:yet )?done)\b[^.!?]*[.!?]?/i.exec(text);
+  return m ? m[0].trim().slice(0, 300) : undefined;
+}
+
+export function extendAgain(lastReply?: string): string {
+  const named = lastReply ? namedNextWork(lastReply) : undefined;
+  return `You added no new plan step, so no work is happening: Autopilot is on and the person expects you to keep going on your own.${named ? ` Your last reply names further work: "${named}"` : ""} Add the next steps with plan_update now and make the tool call for the first one in this same turn. ${STOP_ONLY_IF}`;
+}
+
+export type AutoNext = { stop: string } | { message: string; extendAsks: number };
+
+/**
+ * The message that starts Autopilot's next turn, or why it stops. `extendAsks` counts the turns in a row it has
+ * asked for new steps on a finished plan.
+ */
+export function autopilotNext(o: { plan: Plan; failed: boolean; extendAsks: number; lastReply?: string }): AutoNext {
+  if (o.failed) return { message: FAILED_TURN, extendAsks: o.extendAsks };
+  const open = o.plan.steps.filter((x) => x.status === "todo" || x.status === "doing");
+  if (!o.plan.steps.length) return { message: MAKE_PLAN, extendAsks: 0 };
+  if (open.length) return { message: `Continue with the plan: take the next open step (${open[0].id}: ${open[0].title}), or the most useful one, with your tools in this turn, and report briefly.`, extendAsks: 0 };
+  if (o.extendAsks >= MAX_EXTEND_ASKS)
+    return { stop: `every plan step is done, stuck or dropped, and the assistant added no new step after being asked ${MAX_EXTEND_ASKS} times` };
+  return { message: o.extendAsks === 0 ? EXTEND_PLAN : extendAgain(o.lastReply), extendAsks: o.extendAsks + 1 };
+}
+
+/** The last thing the assistant said in words, for `autopilotNext`. */
+export function lastAssistantText(messages: { role: string; content?: unknown }[]): string | undefined {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m.role === "assistant" && typeof m.content === "string" && m.content.trim()) return m.content;
+  }
+  return undefined;
+}

@@ -629,7 +629,8 @@ function newMeter(s: Settings, model: string, spent = 0, capped = true): { meter
 }
 
 /** Where a proof run came from: its project and, when it proves a project file as saved, that file. */
-export type RunOrigin = { projectId?: string; file?: string };
+/** Where a proof run came from; `signal` stops it (the chat's Stop button). */
+export type RunOrigin = { projectId?: string; file?: string; signal?: AbortSignal };
 
 /** The index of the Lean workspace's Mathlib, one per workspace, built on first use and cached per Mathlib version. */
 let mathlib: { workspace: string; index: MathlibIndex } | null = null;
@@ -725,6 +726,8 @@ async function runProof(problem: string, mode: RunMode, forward: (ev: RunEvent) 
   if (needsLean && !leanReady(s)) throw new Error("Install Lean and Mathlib in Setup first.");
   const { meter, price } = newMeter(s, model);
   const ctl = new AbortController();
+  if (origin.signal?.aborted) throw new Error("Stopped.");
+  origin.signal?.addEventListener("abort", () => ctl.abort(), { once: true });
   let capped = "";
   const provider = metered(withEffort(makeProvider(s, s.provider), s.proofEffort), price, meter, {
     onCharge: (m) => send({ type: "spend", usd: m.spent, limit: m.limit, estimated: m.estimated }),
