@@ -2,7 +2,7 @@
 // own key; Mack ships none. This file imports nothing from Node, so the
 // renderer can show the same list.
 
-export type ProviderId = "fireworks" | "openrouter" | "cheaperinference" | "litellm" | "custom";
+export type ProviderId = "fireworks" | "openrouter" | "cheaperinference" | "gemini" | "litellm" | "custom";
 
 export type ProviderInfo = {
   id: ProviderId;
@@ -58,6 +58,18 @@ export const PROVIDERS: ProviderInfo[] = [
     keyUrl: "https://platform.cheaperinference.com/",
     modelPlaceholder: "deepseek-v4.1-flash, glm-5.3, …",
     blurb: "A marketplace reselling many vendors' models below their list prices, funded from a prepaid balance.",
+  },
+  {
+    id: "gemini",
+    label: "Google Gemini",
+    // Google's OpenAI-compatible endpoint: the same chat API, with Gemini's own key; it takes reasoning_effort for thinking models.
+    baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai",
+    keyEnv: "GEMINI_API_KEY",
+    keyRequired: true,
+    keyPlaceholder: "AIza…",
+    keyUrl: "https://aistudio.google.com/apikey",
+    modelPlaceholder: "gemini-3.5-flash, gemini-4-neon, …",
+    blurb: "Google's Gemini models, straight from Google with a Gemini API key. Google lists no prices with its models: set them in Settings → Spending for an exact cost.",
   },
   {
     id: "litellm",

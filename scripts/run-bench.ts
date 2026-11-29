@@ -73,7 +73,7 @@ for (const id of new Set([provider, ...(a.prover ? [proverProvider] : [])])) if 
 
 const agentSettings: Settings = {
   provider,
-  models: { fireworks: "", openrouter: "", cheaperinference: "", litellm: "", custom: "", [provider]: model },
+  models: { fireworks: "", openrouter: "", cheaperinference: "", gemini: "", litellm: "", custom: "", [provider]: model },
   customBaseUrl: a["base-url"] ?? "",
   litellmBaseUrl: a["base-url"] ?? "",
   leanWorkspace: workspace,

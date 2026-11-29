@@ -15,9 +15,16 @@ function stubFetch(body: unknown, status = 200) {
 }
 
 describe("model providers", () => {
-  it("lists Fireworks, OpenRouter, Cheaper Inference, LiteLLM and a custom endpoint, each with its own key variable", () => {
-    expect(PROVIDERS.map((p) => p.id)).toEqual(["fireworks", "openrouter", "cheaperinference", "litellm", "custom"]);
-    expect(new Set(PROVIDERS.map((p) => p.keyEnv)).size).toBe(5);
+  it("offers Gemini's chat models by the bare id chat takes, without its embedding and image models", async () => {
+    stubFetch({ data: [{ id: "models/gemini-3.5-flash" }, { id: "models/text-embedding-005" }, { id: "models/imagen-4" }, { id: "models/gemini-4-neon" }] });
+    const p = new OpenAICompatibleProvider("Google Gemini", "https://generativelanguage.googleapis.com/v1beta/openai", "k");
+    expect(await p.listModels()).toEqual(["gemini-3.5-flash", "gemini-4-neon"]);
+  });
+
+  it("lists Fireworks, OpenRouter, Cheaper Inference, Google Gemini, LiteLLM and a custom endpoint, each with its own key variable", () => {
+    expect(PROVIDERS.map((p) => p.id)).toEqual(["fireworks", "openrouter", "cheaperinference", "gemini", "litellm", "custom"]);
+    expect(new Set(PROVIDERS.map((p) => p.keyEnv)).size).toBe(6);
+    expect(providerInfo("gemini")).toMatchObject({ baseUrl: "https://generativelanguage.googleapis.com/v1beta/openai", keyEnv: "GEMINI_API_KEY", keyRequired: true });
     expect(providerInfo("cheaperinference")).toMatchObject({ baseUrl: "https://api.cheaperinference.com/v1", keyRequired: true, headers: { "x-ci-model-lock": "1" } });
     expect(providerInfo("custom").keyRequired).toBe(false);
     expect(providerInfo("litellm")).toMatchObject({ keyRequired: false, endpointSetting: "litellmBaseUrl", prices: "litellm" });

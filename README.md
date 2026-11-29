@@ -45,7 +45,8 @@ machine, and adds a benchmark you can run yourself and publish.
 **Model providers:** [Fireworks](https://fireworks.ai),
 [OpenRouter](https://openrouter.ai),
 [Cheaper Inference](https://www.cheaperinference.com) (Mack sends its model
-lock, so a run is served by the model it names), a
+lock, so a run is served by the model it names),
+[Google Gemini](https://ai.google.dev) (Google's OpenAI-compatible endpoint, with a Gemini API key), a
 [LiteLLM](https://docs.litellm.ai) proxy (its prices feed the spending limits),
 or any OpenAI-compatible server (Ollama, LM Studio, vLLM). Each has its own key
 and model, switchable per run. No key ships with Mack.
@@ -150,7 +151,7 @@ request for you to review: merge it to publish, close it to drop it. A run
 whose budget ran out opens as a draft that says so. Its summary page shows the settings at once, each machine's
 problems as they finish, and then the score, cost, failures and pull request.
 It needs the provider's API key as a repository secret (`FIREWORKS_API_KEY`,
-`OPENROUTER_API_KEY` or `CHEAPER_INFERENCE_API_KEY`) and, so the PR's checks
+`OPENROUTER_API_KEY`, `CHEAPER_INFERENCE_API_KEY` or `GEMINI_API_KEY`) and, so the PR's checks
 run, `MACK_BENCH_TOKEN`.
 
 Official runs also publish **every attempt's full trace** (the model's whole
@@ -262,7 +263,7 @@ npm run setup:lean   # the app's Lean setup, from the terminal
 ```
 
 For development keys, copy `.env.example` to `.env` (gitignored) and set
-`FIREWORKS_API_KEY`, `OPENROUTER_API_KEY`, `CHEAPER_INFERENCE_API_KEY` or
+`FIREWORKS_API_KEY`, `OPENROUTER_API_KEY`, `CHEAPER_INFERENCE_API_KEY`, `GEMINI_API_KEY` or
 `CUSTOM_API_KEY`.
 
 The code is in three parts: `core/` (prover, verifier, agent and benchmark,
@@ -295,7 +296,7 @@ to `main` directly; every merge publishes a release.
 - [x] Proof search tree and a resident Lean REPL
 - [x] Ultramath swarms
 - [x] Research chat with tools and memory
-- [x] More providers: OpenRouter, Cheaper Inference, LiteLLM, any OpenAI-compatible server
+- [x] More providers: OpenRouter, Cheaper Inference, Google Gemini, LiteLLM, any OpenAI-compatible server
 - [x] Releases, auto-update and Linux AppImage ([docs/RELEASING.md](docs/RELEASING.md))
 - [x] Public benchmark: pass@k, official cloud runs, CI-checked leaderboard
 - [x] Research loop for hard problems

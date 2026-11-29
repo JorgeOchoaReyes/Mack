@@ -85,7 +85,7 @@ async function main(): Promise<void> {
 
   const settings: Settings = {
     provider,
-    models: { fireworks: "", openrouter: "", cheaperinference: "", litellm: "", custom: "", [provider]: model },
+    models: { fireworks: "", openrouter: "", cheaperinference: "", gemini: "", litellm: "", custom: "", [provider]: model },
     customBaseUrl: "",
     litellmBaseUrl: "",
     leanWorkspace: workspace,
