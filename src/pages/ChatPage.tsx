@@ -1,7 +1,7 @@
 import { UltramathView } from "../components/UltramathView";
 import type { Proved, RunEvent, SwarmRecord } from "../api";
 import { AlarmClock, ArrowDown, Cloud, CloudDownload, CloudUpload, Brain, Check, ChevronRight, PanelLeftClose, PanelLeftOpen, Rocket, Users, Download, ExternalLink, GitCompare, GitPullRequest, KeyRound, FolderPlus, ListChecks, MessageSquarePlus, ShieldAlert, ShieldCheck, Terminal, Trash2, Wrench, X } from "lucide-react";
-import { Fragment, useCallback, useEffect, useRef, useState } from "react";
+import { Fragment, memo, useCallback, useEffect, useRef, useState } from "react";
 import {
   api,
   errorText,
@@ -84,6 +84,25 @@ export function ChatPage({ project, hasProjects, onCreateProject, incomingDraft,
   const [files, setFiles] = useState<string[]>([]);
   const [busy, setBusy] = useState(false);
   const [streaming, setStreaming] = useState("");
+  // Streamed text reaches the screen at most once a frame: a fast model sends many small pieces a second.
+  const pendingDelta = useRef("");
+  const deltaFrame = useRef(0);
+  const addDelta = (text: string) => {
+    pendingDelta.current += text;
+    if (deltaFrame.current) return;
+    deltaFrame.current = requestAnimationFrame(() => {
+      deltaFrame.current = 0;
+      const t = pendingDelta.current;
+      pendingDelta.current = "";
+      setStreaming((s) => s + t);
+    });
+  };
+  const resetStreaming = () => {
+    if (deltaFrame.current) cancelAnimationFrame(deltaFrame.current);
+    deltaFrame.current = 0;
+    pendingDelta.current = "";
+    setStreaming("");
+  };
   const [status, setStatus] = useState("");
   /** Bumped by /paper: the plan panel writes the paper and shows its progress. */
   const [paperRequest, setPaperRequest] = useState(0);
@@ -206,17 +225,17 @@ export function ChatPage({ project, hasProjects, onCreateProject, incomingDraft,
           if (e.type === "done" && cur) void api.listSessions(cur.projectId).then(setSessions);
           return;
         }
-        if (e.type === "delta") return setStreaming((t) => t + e.text);
+        if (e.type === "delta") return addDelta(e.text);
         if (e.type === "spend") return setSession((cur2) => (cur2 && cur2.id === w.sessionId ? { ...cur2, costUsd: e.usd } : cur2));
         if (e.type === "status") return setStatus(e.message);
         if (e.type === "error") setError(e.message);
         if (e.type === "assistant" || e.type === "tool") {
-          setStreaming("");
+          resetStreaming();
           setBusy(true);
         }
         if (e.type === "done") {
           setBusy(false);
-          setStreaming("");
+          resetStreaming();
           setStatus("");
           if (cur) void api.listSessions(cur.projectId).then(setSessions);
         }
@@ -254,13 +273,17 @@ export function ChatPage({ project, hasProjects, onCreateProject, incomingDraft,
     rememberInBackground();
     setError("");
     setSuggestion(null);
-    setStreaming("");
+    resetStreaming();
     const s = id ? await api.getSession(projectId, id) : null;
     setSession(s);
     setBusy(!!id && !!sessions.find((x) => x.id === id)?.busy);
   };
 
   /** `autopilot` starts a new chat on Autopilot whatever the composer's toggle says (the Solve it button). */
+  // Stable callbacks for the conversation, so it is not re-rendered for every piece of a streaming reply.
+  const latest = useRef({ send: (_c: string) => undefined as unknown, open: onOpenInProve });
+  const onChoose = useCallback((c: string) => void latest.current.send(c), []);
+  const openInProve = useCallback((path: string) => latest.current.open(path), []);
   const sendMessage = async (sendNow = false, override?: string, autopilot = false) => {
     const text = (override ?? draft).trim();
     if (!text && !files.length) return;
@@ -354,6 +377,7 @@ I am new to this. Explain the problem in plain words, tell me honestly how hard 
     { name: "/cloud", hint: "Hand this problem to GitHub's machines, or bring their results back", group: "Panels", run: () => setPanel("cloud") },
   ];
 
+  latest.current = { send: (c: string) => sendMessage(false, c), open: onOpenInProve };
   const sessionApprovals = approvals.filter((a) => a.sessionId === session?.id);
   const otherApprovals = approvals.filter((a) => a.sessionId !== session?.id);
   const effort = session?.effort ?? settings.chatEffort;
@@ -565,7 +589,7 @@ I am new to this. Explain the problem in plain words, tell me honestly how hard 
               </div>
             </div>
           )}
-          {session && <Conversation messages={session.messages} projectId={projectId} secretMarks={secretMarks} busy={busy} onChoose={(c) => void sendMessage(false, c)} onOpenInProve={onOpenInProve} />}
+          {session && <Conversation messages={session.messages} projectId={projectId} secretMarks={secretMarks} busy={busy} onChoose={onChoose} onOpenInProve={openInProve} />}
           {streaming && visible(streaming) && (
             <div className="msg assistant fade-in">
               <div className="avatar">
@@ -707,7 +731,8 @@ function Stamp({ at }: { at?: number }) {
   );
 }
 
-function Conversation({ messages, projectId, secretMarks, busy, onChoose, onOpenInProve }: { messages: StoredMessage[]; projectId: string; secretMarks: Record<number, Finding[]>; busy: boolean; onChoose: (choice: string) => void; onOpenInProve: (path: string) => void }) {
+/** The stored messages; memoized, so a reply streaming in below does not re-render the whole history. */
+const Conversation = memo(function Conversation({ messages, projectId, secretMarks, busy, onChoose, onOpenInProve }: { messages: StoredMessage[]; projectId: string; secretMarks: Record<number, Finding[]>; busy: boolean; onChoose: (choice: string) => void; onOpenInProve: (path: string) => void }) {
   const list = items(messages);
   /** The person's reply right after a message, to show which option they took. */
   const replyAfter = (k: number): string | undefined => {
@@ -799,7 +824,7 @@ function Conversation({ messages, projectId, secretMarks, busy, onChoose, onOpen
       })}
     </>
   );
-}
+});
 
 const ASKS: Record<string, string> = {
   write_file: "write a file",

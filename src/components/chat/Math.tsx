@@ -7,8 +7,19 @@ import katex from "katex";
 import "katex/dist/katex.min.css";
 import { memo } from "react";
 
+/** Typeset formulas, so a long chat's math is built once, not on every render. */
+const cache = new Map<string, string>();
+const CACHE_LIMIT = 5000;
+
 export function texHtml(tex: string, display: boolean): string {
-  return katex.renderToString(tex, { displayMode: display, throwOnError: false, trust: false, strict: "ignore", maxExpand: 500, maxSize: 20, output: "html" });
+  const key = `${display ? "D" : "I"}${tex}`;
+  let html = cache.get(key);
+  if (html === undefined) {
+    html = katex.renderToString(tex, { displayMode: display, throwOnError: false, trust: false, strict: "ignore", maxExpand: 500, maxSize: 20, output: "html" });
+    if (cache.size >= CACHE_LIMIT) cache.delete(cache.keys().next().value!);
+    cache.set(key, html);
+  }
+  return html;
 }
 
 export const TeX = memo(function TeX({ tex, display = false }: { tex: string; display?: boolean }) {
