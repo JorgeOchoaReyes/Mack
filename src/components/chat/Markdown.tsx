@@ -9,6 +9,7 @@ import { TOOL_BLOCK } from "../../../core/chat/tool-block";
 import { api } from "../../api";
 import { CodeEditor } from "../CodeEditor";
 import { CopyButton } from "../ui";
+import { TeX } from "./Math";
 
 function ProjectImage({ alt, path, projectId }: { alt: string; path: string; projectId: string }) {
   const [src, setSrc] = useState<string | null | undefined>(undefined);
@@ -18,10 +19,16 @@ function ProjectImage({ alt, path, projectId }: { alt: string; path: string; pro
   return <img className="chat-image" src={src} alt={alt} title={path} />;
 }
 
-/** Inline syntax: `code`, **bold**, *italic*, [link](https://…), ![image](project/path). */
+/**
+ * Inline math: $$…$$ and \[…\] (shown as a display) and $…$ and \(…\). A single $ opens only before a non-space and
+ * closes only after one and not before a digit, so prices like "$5 and $10" stay text.
+ */
+const MATH = String.raw`(\$\$[^$]+?\$\$)|(\\\[[\s\S]+?\\\])|(\$(?=\S)(?:\\\$|[^$\n])+?(?<=\S)\$(?!\d))|(\\\([\s\S]+?\\\))`;
+
+/** Inline syntax: math, `code`, **bold**, *italic*, [link](https://…), ![image](project/path). Math is read first, so a _ or * inside it stays math. */
 function inline(text: string, projectId: string, key = ""): ReactNode[] {
   const out: ReactNode[] = [];
-  const re = /(`[^`\n]+`)|(\*\*[^*\n]+\*\*)|(\*[^*\s][^*\n]*\*|_[^_\s][^_\n]*_)|(!\[[^\]]*\]\([^)\s]+\))|(\[[^\]]+\]\([^)\s]+\))/g;
+  const re = new RegExp(`${MATH}|(\`[^\`\n]+\`)|(\\*\\*[^*\n]+\\*\\*)|(\\*[^*\\s][^*\n]*\\*|_[^_\\s][^_\n]*_)|(!\\[[^\\]]*\\]\\([^)\\s]+\\))|(\\[[^\\]]+\\]\\([^)\\s]+\\))`, "g");
   let last = 0;
   let m: RegExpExecArray | null;
   let n = 0;
@@ -29,13 +36,16 @@ function inline(text: string, projectId: string, key = ""): ReactNode[] {
     if (m.index > last) out.push(text.slice(last, m.index));
     const t = m[0];
     const k = `${key}-${n++}`;
-    if (m[1]) out.push(<code key={k} className="md-code">{t.slice(1, -1)}</code>);
-    else if (m[2]) out.push(<strong key={k}>{inline(t.slice(2, -2), projectId, k)}</strong>);
-    else if (m[3]) out.push(<em key={k}>{inline(t.slice(1, -1), projectId, k)}</em>);
-    else if (m[4]) {
+    if (m[1] || m[2]) out.push(<TeX key={k} tex={t.slice(2, -2)} display />);
+    else if (m[3]) out.push(<TeX key={k} tex={t.slice(1, -1)} />);
+    else if (m[4]) out.push(<TeX key={k} tex={t.slice(2, -2)} />);
+    else if (m[5]) out.push(<code key={k} className="md-code">{t.slice(1, -1)}</code>);
+    else if (m[6]) out.push(<strong key={k}>{inline(t.slice(2, -2), projectId, k)}</strong>);
+    else if (m[7]) out.push(<em key={k}>{inline(t.slice(1, -1), projectId, k)}</em>);
+    else if (m[8]) {
       const im = /^!\[([^\]]*)\]\(([^)\s]+)\)$/.exec(t)!;
       out.push(/^[a-z]+:/i.test(im[2]) ? <span key={k}>{t}</span> : <ProjectImage key={k} alt={im[1]} path={im[2]} projectId={projectId} />);
-    } else if (m[5]) {
+    } else if (m[9]) {
       const lm = /^\[([^\]]+)\]\(([^)\s]+)\)$/.exec(t)!;
       out.push(
         /^https:\/\//.test(lm[2]) ? (
@@ -54,7 +64,7 @@ function inline(text: string, projectId: string, key = ""): ReactNode[] {
 }
 
 type Align = "left" | "center" | "right" | undefined;
-type Block = { kind: "p" | "h" | "ul" | "ol" | "quote" | "hr" | "code" | "table"; level?: number; lines: string[]; lang?: string; open?: boolean; rows?: string[][]; align?: Align[] };
+type Block = { kind: "p" | "h" | "ul" | "ol" | "quote" | "hr" | "code" | "table" | "math"; level?: number; lines: string[]; lang?: string; open?: boolean; rows?: string[][]; align?: Align[] };
 
 /** The cells of a table row: `| a | b |` or `a | b`; `\|` and pipes inside `code` stay in the cell. */
 export function cells(line: string): string[] {
@@ -92,6 +102,21 @@ export function blocks(text: string): Block[] {
       continue;
     }
     if (!line.trim()) continue;
+    // Display math over several lines: $$ … $$ or \[ … \], each opener starting its line and left open on it.
+    const opener = /^\s*(\$\$|\\\[)/.exec(line);
+    if (opener) {
+      const close = opener[1] === "$$" ? "$$" : "\\]";
+      const rest = line.trim().slice(2);
+      if (!rest.includes(close)) {
+        const body = [rest];
+        let j = i + 1;
+        while (j < lines.length && !lines[j].includes(close)) body.push(lines[j++]);
+        if (j < lines.length) body.push(lines[j].slice(0, lines[j].indexOf(close)));
+        out.push({ kind: "math", lines: body, open: j >= lines.length });
+        i = j;
+        continue;
+      }
+    }
     const h = /^(#{1,4})\s+(.*)$/.exec(line);
     if (h) {
       out.push({ kind: "h", level: h[1].length, lines: [h[2]] });
@@ -172,6 +197,9 @@ export function Markdown({ text, projectId }: { text: string; projectId: string 
             return b.level === 1 ? <h3 key={k}>{inline(b.lines[0], projectId, k)}</h3> : <h4 key={k}>{inline(b.lines[0], projectId, k)}</h4>;
           case "hr":
             return <hr key={k} />;
+          case "math":
+            // While it is still streaming in, the formula is shown as it is so far.
+            return b.open ? <pre key={k} className="md-math-pending">{b.lines.join("\n")}</pre> : <div key={k} className="md-math-block"><TeX tex={b.lines.join("\n").trim()} display /></div>;
           case "table":
             return (
               <div key={k} className="md-table">
