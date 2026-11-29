@@ -47,6 +47,23 @@ repository (from a fork for anyone but its owner):
   that repository. The research page lists the problem and links there; Mack's CI checks
   nothing of it, and says so.
 
+## Who owns a problem
+
+Each problem belongs to the GitHub account that shared it: `"by"` in its `problem.json` (a
+problem without one belongs to the repository's owner). Everyone can read every problem on the
+site, and anyone can propose a change to one as a pull request, but:
+
+- a change to someone else's problem passes the **Research owners** check only once its owner
+  approves the pull request on GitHub (an approval of the latest commit; a later push needs a new
+  one);
+- only a problem's owner can hand it to someone else or remove it;
+- a new problem must name its own author as its owner.
+
+Sharing from the app never touches someone else's problem: a name already taken gets a new
+folder (`<name>-2`). The check runs from the base branch's code, so a pull request cannot change
+the rules it is judged by. For it to block merging, make **research-owners** a required status
+check on `main` (Settings → Branches).
+
 ## Traces
 
 Every session keeps its full trace in the problem folder, `traces/<session>.jsonl.gz`: one JSON

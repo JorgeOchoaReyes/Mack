@@ -47,7 +47,7 @@ describe("a shared chat's conversation", () => {
   it("is kept as valid JSON with its secrets masked", () => {
     const session = JSON.stringify({ id: "s", messages: [{ role: "user", content: `my key "sk-ant-api03-${"b".repeat(90)}"` }] });
     const d = copyDraft({ slug: "odd", title: "Odd", plan: { goal: "", outlook: "", steps: [], updatedAt: 1 }, folder: {}, chat: "# c", session, contributor: "me" });
-    const kept = JSON.parse(d.files["notebook/.mack/session.json"]);
+    const kept = JSON.parse(String(d.files["notebook/.mack/session.json"]));
     expect(kept.messages[0].content).not.toContain("b".repeat(90));
   });
 });

@@ -45,6 +45,8 @@ if (existsSync(RESEARCH_DIR)) {
       // Each session's kept trace, and the assistant's conversation (its session file, or the chat a person shared).
       const traces: NonNullable<SharedResearch["traces"]> = {};
       for (const sess of progress.sessions) if (sess.trace && existsSync(join(dir, sess.trace))) traces[sess.id] = readTrace(join(dir, sess.trace));
+      const paperDir = join(dir, NOTEBOOK, "paper");
+      const papers = existsSync(paperDir) ? readdirSync(paperDir).filter((f) => f.toLowerCase().endsWith(".pdf")).sort().map((f) => `${NOTEBOOK}/paper/${f}`) : [];
       const sessionFile = join(dir, NOTEBOOK, ".mack", "session.json");
       const chatFile = join(dir, NOTEBOOK, "CHAT.md");
       const conversation = existsSync(sessionFile) ? (JSON.parse(readFileSync(sessionFile, "utf8")) as { messages?: SharedResearch["conversation"] }).messages : undefined;
@@ -55,6 +57,7 @@ if (existsSync(RESEARCH_DIR)) {
         ...(proof ? { proof } : {}),
         ...(plan ? { plan } : {}),
         ...(Object.keys(traces).length ? { traces } : {}),
+        ...(papers.length ? { papers } : {}),
         ...(conversation?.length ? { conversation } : existsSync(chatFile) ? { chat: readFileSync(chatFile, "utf8") } : {}),
       });
     } catch (e) {

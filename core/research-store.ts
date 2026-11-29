@@ -31,6 +31,8 @@ export type ResearchProblem = {
   goal: string;
   /** Where the problem and the known results come from (papers, links). */
   sources?: string[];
+  /** The GitHub account that shared it from Mack, shown with the problem on the site. */
+  by?: string;
   /** Work kept in another repository: Mack lists the problem and links there, and checks nothing of it. */
   link?: { repo: string; url: string; contributor: string };
 };

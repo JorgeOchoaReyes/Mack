@@ -645,6 +645,15 @@ I am new to this. Explain the problem in plain words, tell me honestly how hard 
               }
             } else setNewChatAuto(on);
           }}
+          onPullRequest={projectId ? () => setPanel("review") : undefined}
+          onPaper={
+            projectId
+              ? () => {
+                  setPlanOpen(true);
+                  setPaperRequest(Date.now());
+                }
+              : undefined
+          }
         />
       </section>
       {planOpen && <Resizer width={planShown} onWidth={setPlanWidth} side="right" defaultWidth={320} label="Resize the plan" />}
@@ -1121,6 +1130,7 @@ function CloudPanel({ projectId, sessionId, onClose, onPulled }: { projectId: st
  */
 function ShareToMack({ projectId, sessionId, chatTitle }: { projectId: string; sessionId: string | null; chatTitle: string }) {
   const [where, setWhere] = useState<"copy" | "link">("copy");
+  const [withPaper, setWithPaper] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState<Awaited<ReturnType<typeof api.researchShare>> | null>(null);
@@ -1139,6 +1149,10 @@ function ShareToMack({ projectId, sessionId, chatTitle }: { projectId: string; s
         <input type="radio" checked={where === "link"} onChange={() => setWhere("link")} />
         Keep it in my repository: Mack only links to it (new changes are sent there first)
       </label>
+      <label className="row gap-sm small" title="Writes the LaTeX paper (and PDF, when LaTeX is installed) of what Lean verified into paper/ first, so it goes along: into Mack, or to your repository">
+        <input type="checkbox" checked={withPaper} onChange={(e) => setWithPaper(e.target.checked)} />
+        Write the paper of what Lean verified first, and include it
+      </label>
       {error && <div className="notice notice-bad">{error}</div>}
       {done && (
         <div className="notice notice-ok">
@@ -1154,6 +1168,7 @@ function ShareToMack({ projectId, sessionId, chatTitle }: { projectId: string; s
               </button>
             </>
           )}
+          {done.paper && <div className="small">Included: {done.paper}.</div>}
           {done.private && <div className="small">{done.repo} is private: only you can open the link until you make it public on GitHub.</div>}
         </div>
       )}
@@ -1165,7 +1180,7 @@ function ShareToMack({ projectId, sessionId, chatTitle }: { projectId: string; s
           setError("");
           setBusy(true);
           try {
-            setDone(await api.researchShare(projectId, sessionId, where, chatTitle));
+            setDone(await api.researchShare(projectId, sessionId, where, chatTitle, withPaper));
           } catch (err) {
             setError(errorText(err));
           } finally {
@@ -1173,7 +1188,7 @@ function ShareToMack({ projectId, sessionId, chatTitle }: { projectId: string; s
           }
         }}
       >
-        Open pull request on Mack
+        {busy && withPaper ? "Writing the paper, then opening the pull request…" : "Open pull request on Mack"}
       </Button>
     </div>
   );
@@ -1196,7 +1211,7 @@ function ReviewPanel({ projectId, sessionId, chatTitle, onClose }: { projectId: 
     <div className="chat-panel">
       <div className="row gap-sm">
         <GitCompare size={16} />
-        <b>Review: uncommitted changes</b>
+        <b>Pull request</b>
         <button className="link small" onClick={load}>
           Refresh
         </button>
@@ -1204,7 +1219,7 @@ function ReviewPanel({ projectId, sessionId, chatTitle, onClose }: { projectId: 
           <X size={15} />
         </button>
       </div>
-      <p className="muted small">What changed in the project's repository since its last commit, whoever made it. Nothing is written until you open a pull request.</p>
+      <p className="muted small">Send this chat's work to your own repository (the changes below), or share it on the Mack repository. Nothing is sent until you click.</p>
       <ShareToMack projectId={projectId} sessionId={sessionId} chatTitle={chatTitle} />
       {error && <div className="notice notice-bad">{error}</div>}
       {pr && (

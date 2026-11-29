@@ -1061,6 +1061,8 @@ export type SharedResearch = {
   /** The assistant's conversation: notebook/.mack/session.json's messages, or notebook/CHAT.md as it was shared. */
   conversation?: { role: string; content?: string; source?: string; results?: { name: string; ok: boolean; output: string }[] }[];
   chat?: string;
+  /** The papers Mack wrote of its verified results (notebook/paper/*.pdf), relative to the problem folder. */
+  papers?: string[];
 };
 const provedCount = (r: SharedResearch) => r.plan?.proved?.length ?? 0;
 
@@ -1075,7 +1077,7 @@ export function researchPage(items: SharedResearch[], repo: string): string {
       const spent = progress.sessions.reduce((s, x) => s + x.usd, 0);
       const hours = progress.sessions.reduce((s, x) => s + x.ms, 0) / 3600_000;
       return `<a class="card link-card" href="research/${esc(problem.slug)}.html"><h3>${esc(problem.title)} <span class="pill ${status === "solved" ? "ok" : status === "partial" ? "warn" : ""}">${STATUS_LABEL[status]}</span></h3>
-<p class="muted">${esc(problem.goal.slice(0, 260))}${problem.goal.length > 260 ? "…" : ""}</p>${problem.link ? `<p class="small muted">Kept in ${esc(problem.link.repo)}</p>` : ""}
+<p class="muted">${esc(problem.goal.slice(0, 260))}${problem.goal.length > 260 ? "…" : ""}</p>${problem.link ? `<p class="small muted">Kept in ${esc(problem.link.repo)}</p>` : ""}${problem.by ? `<p class="small muted">by @${esc(problem.by)}</p>` : ""}
 <div class="kpis">${kpi(String(progress.lemmas.length + provedCount(item)), "verified by Lean")}${kpi(String(progress.sessions.length), "sessions")}${kpi(`${hours.toFixed(1)} h`, "worked")}${kpi(usd(spent), "spent")}</div></a>`;
     })
     .join("\n");
@@ -1164,6 +1166,8 @@ export function researchProblemPage(item: SharedResearch, repo: string): string 
     `<p class="crumbs"><a href="../research.html">Research</a> / ${esc(problem.title)}</p>
 <section class="hero compact" style="padding:14px 0 4px"><h1 style="font-size:30px">${esc(problem.title)} <span class="pill ${status === "solved" ? "ok" : status === "partial" ? "warn" : ""}">${STATUS_LABEL[status]}</span></h1>
 <p>${esc(problem.goal)}</p>
+${problem.by ? `<p class="small muted">Shared by <a href="https://github.com/${esc(problem.by)}">@${esc(problem.by)}</a></p>` : ""}
+${item.papers?.length ? `<p>Paper: ${item.papers.map((f) => `<a href="${esc(repo)}/raw/main/research/${esc(problem.slug)}/${esc(f)}">${esc(f.split("/").pop() ?? f)}</a>`).join(" · ")} <span class="small muted">(written by Mack from what Lean verified; the Lean is in its appendix)</span></p>` : ""}
 ${problem.link ? `<p>The work is kept in <a href="${esc(problem.link.url)}">${esc(problem.link.repo)}</a>, by ${esc(problem.link.contributor)}. Mack links to it and does not check it.</p>` : ""}
 ${problem.sources?.length ? `<p class="small muted">Sources: ${problem.sources.map((s) => (/^https?:/.test(s) ? `<a href="${esc(s)}">${esc(s)}</a>` : esc(s))).join(" · ")}</p>` : ""}</section>
 ${goal ? `<section class="reveal"><h2>The goal in Lean</h2><div class="card"><pre>${esc(goal)}</pre>${proof ? `<p class="ok">Proved: <a href="${esc(repo)}/blob/main/research/${esc(problem.slug)}/Proof.lean">Proof.lean</a></p>` : ""}</div></section>` : ""}

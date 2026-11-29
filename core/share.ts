@@ -13,10 +13,20 @@ import type { Plan } from "./chat/plan";
 import type { ResearchProblem } from "./research-store";
 import { maskSecrets } from "./secrets";
 
-/** The part of a project folder that goes into a notebook: text files only, each one masked for secrets. */
-export function notebookText(files: { path: string; content: Buffer }[]): Record<string, string> {
-  const out: Record<string, string> = {};
+/** The most a paper's PDF may add to a share. */
+export const MAX_PAPER_PDF = 10 * 1024 * 1024;
+
+/**
+ * The part of a project folder that goes into a notebook: text files, each one masked for secrets, and the PDFs Mack
+ * built of its papers (paper/*.pdf) as they are. Other binary files stay behind.
+ */
+export function notebookText(files: { path: string; content: Buffer }[]): Record<string, string | Buffer> {
+  const out: Record<string, string | Buffer> = {};
   for (const f of files) {
+    if (/^paper\/[^/]+\.pdf$/i.test(f.path) && f.content.length <= MAX_PAPER_PDF) {
+      out[f.path] = f.content;
+      continue;
+    }
     if (f.content.includes(0)) continue; // Binary: images, archives, build output.
     const text = f.content.toString("utf8");
     if (text.includes("�")) continue; // Not UTF-8.
@@ -33,17 +43,17 @@ export function maskStrings(x: unknown): unknown {
   return x;
 }
 
-export type ShareDraft = { files: Record<string, string>; title: string; body: string };
+export type ShareDraft = { files: Record<string, string | Buffer>; title: string; body: string };
 
 /** The problem as research/<slug>/problem.json holds it. */
-export function shareProblem(o: { slug: string; title: string; plan: Plan; link?: ResearchProblem["link"] }): ResearchProblem {
+export function shareProblem(o: { slug: string; title: string; plan: Plan; link?: ResearchProblem["link"]; contributor?: string }): ResearchProblem {
   const goal = o.plan.goal.trim() || o.title;
-  return { slug: o.slug, title: o.title, goal, ...(o.link ? { link: o.link } : {}) };
+  return { slug: o.slug, title: o.title, goal, ...(o.contributor ? { by: o.contributor } : {}), ...(o.link ? { link: o.link } : {}) };
 }
 
 /** Everything a "copy" pull request adds under research/<slug>/: the problem, the folder as its notebook, and the chat. */
-export function copyDraft(o: { slug: string; title: string; plan: Plan; folder: Record<string, string>; chat?: string; session?: string; contributor: string }): ShareDraft {
-  const files: Record<string, string> = { "problem.json": `${JSON.stringify(shareProblem(o), null, 2)}\n` };
+export function copyDraft(o: { slug: string; title: string; plan: Plan; folder: Record<string, string | Buffer>; chat?: string; session?: string; contributor: string }): ShareDraft {
+  const files: Record<string, string | Buffer> = { "problem.json": `${JSON.stringify(shareProblem(o), null, 2)}\n` };
   for (const [path, text] of Object.entries(o.folder)) files[`notebook/${path}`] = text;
   if (o.chat) files["notebook/CHAT.md"] = maskSecrets(o.chat);
   // The conversation as data too: the site renders it, and Bring results back opens it as a chat.
@@ -61,6 +71,7 @@ export function copyDraft(o: { slug: string; title: string; plan: Plan; folder: 
         ? `Proved, as Lean decided (CI checks each one again with the strict verifier before this can be merged):\n${proved.map((p) => `- \`${p.theorem ?? p.file}\`${p.summary ? `: ${p.summary}` : ""}`).join("\n")}`
         : "Nothing on the Proved list yet: this shares notes, statements and the plan.",
       "",
+      Object.keys(o.folder).some((f) => f.startsWith("paper/")) ? `It includes the paper Mack wrote of these results: ${Object.keys(o.folder).filter((f) => f.startsWith("paper/")).map((f) => `\`notebook/${f}\``).join(", ")}.\n` : "",
       `It adds \`research/${o.slug}/\`: the problem folder as \`notebook/\`${o.chat ? ", and the conversation as `notebook/CHAT.md` and `notebook/.mack/session.json` (secrets masked)" : ""}. The research page shows the conversation.`,
     ].join("\n"),
   };

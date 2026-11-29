@@ -157,7 +157,7 @@ export async function openCommunityPr(
   token: string,
   target: { owner: string; repo: string; dir: string },
   baseSlug: string,
-  make: (slug: string, login: string) => { files: Record<string, string>; title: string; body: string },
+  make: (slug: string, login: string) => { files: Record<string, string | Buffer>; title: string; body: string },
   branchPrefix = "community",
 ): Promise<{ url: string; slug: string }> {
   const me = await api<{ login: string }>(token, "GET", "/user");
@@ -195,7 +195,7 @@ export async function openCommunityPr(
   // Each file goes up as a blob of its own: a run's attempt log can be megabytes, too large to send inline in the tree.
   const entries = [];
   for (const [name, content] of Object.entries(o.files)) {
-    const blob = await api<{ sha: string }>(token, "POST", `/repos/${head.owner}/${head.repo}/git/blobs`, { content: Buffer.from(content, "utf8").toString("base64"), encoding: "base64" });
+    const blob = await api<{ sha: string }>(token, "POST", `/repos/${head.owner}/${head.repo}/git/blobs`, { content: (typeof content === "string" ? Buffer.from(content, "utf8") : content).toString("base64"), encoding: "base64" });
     entries.push({ path: `${target.dir}/${slug}/${name}`, mode: "100644", type: "blob", sha: blob.sha });
   }
   const tree = await api<{ sha: string }>(token, "POST", `/repos/${head.owner}/${head.repo}/git/trees`, { base_tree: baseTree, tree: entries });
