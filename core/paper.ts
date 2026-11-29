@@ -11,19 +11,24 @@ import { join } from "node:path";
 
 export type PaperItem = { file: string; theorem?: string; summary?: string; statement: string; proof: string; how: "verify_lean" | "proof_run" };
 
-export const PAPER_PROMPT = `You write a short mathematical paper, in LaTeX, about results that Lean 4 with Mathlib has already verified. The reader is a mathematician who does not read Lean.
+export const PAPER_PROMPT = `You write a short, to-the-point mathematical paper, in LaTeX, about results that Lean 4 with Mathlib has already verified. The reader is a mathematician who does not read Lean and wants the main results quickly.
+
+Keep it short: about two to four pages. No long background, no restating of definitions everyone knows, no repetition.
 
 Rules:
-- The paper's theorems, lemmas and propositions are exactly the verified results you are given, no more. State each in ordinary mathematical notation in its own environment (theorem, lemma or proposition), with \\label{lean:NAME} where NAME is its Lean name, and write "(Lean: \\texttt{NAME})" after its title, with every _ in NAME written \\_ inside \\texttt (as in \\texttt{euler\\_form}).
-- Give each one a proof in words that follows its Lean proof: the same steps and the same key facts, in the order Lean uses them. Mention Mathlib lemmas by what they say, not by name, unless the name helps.
-- Anything else (known results, the open problem itself, things you believe but Lean did not check) is stated in a remark, a conjecture or in the prose, with a citation from the sources given when there is one, and never as a theorem. Never invent a reference: cite only the sources listed, as \\url{...} or by their title.
-- Be honest about scope: on an open problem, say plainly what is proved here and what remains open.
-- The appendix with the Lean code is added by Mack; refer to it as Appendix~\\ref{app:lean}, and do not write it yourself.
+- Every theorem, lemma or proposition in the paper is one of the verified results you are given; never state anything else as one. Not every verified result needs to be a theorem: make theorems only of the main results, the ones that answer the problem or come closest to it (usually one to five). State each in ordinary mathematical notation, with \\label{lean:NAME} where NAME is its Lean name, and write "(Lean: \\texttt{NAME})" after its title, with every _ in NAME written \\_ inside \\texttt (as in \\texttt{euler\\_form}).
+- Give each main result a proof idea of two to five sentences that follows its Lean proof: the key steps and facts, not every line.
+- Put the remaining verified results (helper lemmas, small cases) in one compact list, "Also verified in Lean", one line each in plain words with its Lean name, and no proofs.
+- Anything else (known results, the open problem itself, things you believe but Lean did not check) goes in a remark, a conjecture or the prose, cited from the sources given when there is one, never as a theorem. Never invent a reference: cite only the sources listed, as \\url{...} or by their title.
+- Be honest about scope in one or two sentences: what is proved here and what remains open.
+- Mack adds an appendix with the exact Lean statement of every result and how it was checked; refer to it as Appendix~\\ref{app:lean} and do not write it yourself.
 - Use only these environments: theorem, lemma, proposition, corollary, definition, remark, conjecture, proof, and standard LaTeX (sections, itemize, enumerate, equation, align). No packages, no \\documentclass, no \\begin{document}.
+
+Shape: a one-paragraph introduction (the problem and what is shown), the main results with their proof ideas, the "Also verified in Lean" list, and two or three sentences on what remains open.
 
 Reply in exactly this form and nothing else:
 <title>the paper's title</title>
-<abstract>three to six sentences</abstract>
+<abstract>two or three sentences</abstract>
 <body>
 \\section{Introduction}
 …
@@ -77,6 +82,17 @@ const UNICODE: Record<string, string> = {
 
 const latexText = (s: string) => s.replace(/[\\{}$&#%_^~]/g, (c) => ({ "\\": "\\textbackslash{}", "~": "\\textasciitilde{}", "^": "\\textasciicircum{}" })[c] ?? `\\${c}`);
 
+/** A frozen statement as the appendix shows it: without its imports and without the `sorry` that stands for the proof. */
+export function leanStatement(source: string): string {
+  return source
+    .split(/\r?\n/)
+    .filter((l) => !/^\s*import\s/.test(l))
+    .join("\n")
+    .replace(/:=\s*by\s+sorry\s*$/, "")
+    .replace(/:=\s*sorry\s*$/, "")
+    .trim();
+}
+
 /** The whole .tex: Mack's preamble, the model's title, abstract and body, and Mack's appendix with the Lean exactly as accepted. */
 export function assemblePaper(o: { parts: PaperParts; items: PaperItem[]; problem: string; model: string; date: string }): string {
   const how = (x: PaperItem) => (x.how === "verify_lean" ? "Mack's strict verifier (\\texttt{verify\\_lean})" : "a Mack proof run, checked by its strict verifier");
@@ -84,14 +100,9 @@ export function assemblePaper(o: { parts: PaperParts; items: PaperItem[]; proble
     .map((x) =>
       [
         `\\subsection*{\\texttt{${latexText(x.theorem ?? x.file)}}}`,
-        `File \\texttt{${latexText(x.file)}}; accepted by ${how(x)}, with no \\texttt{sorry} and only the standard axioms.`,
-        "\\paragraph{Statement.}",
+        `Statement in \\texttt{${latexText(x.file)}}; proof accepted by ${how(x)}, with no \\texttt{sorry} and only the standard axioms.`,
         "\\begin{Verbatim}[fontsize=\\small,frame=single,breaklines]",
-        x.statement.trim(),
-        "\\end{Verbatim}",
-        "\\paragraph{Proof.}",
-        "\\begin{Verbatim}[fontsize=\\small,frame=single,breaklines]",
-        x.proof.trim(),
+        leanStatement(x.statement),
         "\\end{Verbatim}",
       ].join("\n"),
     )
@@ -139,7 +150,7 @@ ${o.parts.body}
 
 \\appendix
 \\section{The Lean proofs}\\label{app:lean}
-Each result above was stated and proved in Lean~4 with Mathlib for the problem \`\`${latexText(o.problem)}''. Below is every statement and proof exactly as Lean accepted it; the prose proofs in the paper follow them. ${o.items.length === 1 ? "Only this result is verified" : `Only these ${o.items.length} results are verified`}; anything else in the paper is cited or labelled as a remark or conjecture.
+Each result above was stated and proved in Lean~4 with Mathlib for the problem \`\`${latexText(o.problem)}''. Below is the exact Lean statement of each verified result and how it was checked; each full proof is in the problem's files, under the name given, and the proof ideas in the paper follow them. ${o.items.length === 1 ? "Only this result is verified" : `Only these ${o.items.length} results are verified`}; anything else in the paper is cited or labelled as a remark or conjecture.
 
 ${appendix}
 \\end{document}

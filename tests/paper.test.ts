@@ -34,11 +34,14 @@ describe("a paper from what Lean verified", () => {
     expect(unmentioned(p.body, items)).toEqual(["euler_opn_form"]);
   });
 
-  it("adds Mack's own appendix with every statement and proof exactly as accepted, and how each was checked", () => {
+  it("adds Mack's own appendix with every statement exactly as accepted, and how each was checked", () => {
     const tex = assemblePaper({ parts: parsePaper(reply), items, problem: "Odd perfect numbers", model: "kimi", date: "2026-11-29" });
     expect(tex).toMatch(/^% Written with Mack/);
     expect(tex).toContain("\\section{The Lean proofs}\\label{app:lean}");
-    expect(tex).toContain("theorem euler_opn_form : True := trivial");
+    // Statements only, without imports or the sorry; the proofs stay in the problem's files.
+    expect(tex).toContain("theorem euler_opn_form : True\n");
+    expect(tex).not.toContain(":= trivial");
+    expect(tex).not.toContain("by sorry");
     expect(tex).toContain("verify\\_lean");
     expect(tex).toContain("a Mack proof run");
     expect(tex).toContain("\\newunicodechar{ℕ}");
@@ -74,5 +77,15 @@ describe("the papers of a problem", () => {
     expect(list[0]).toMatchObject({ title: "Necessary conditions for odd perfect numbers", tex: "paper/odd-2026-11-29.tex", pdf: "paper/odd-2026-11-29.pdf", results: 2 });
     expect(list[1]).toMatchObject({ title: "An older draft", results: 0 });
     expect(list[1].pdf).toBeUndefined();
+  });
+});
+
+describe("a concise paper", () => {
+  it("asks for main results only, short proof ideas and one list of the rest", async () => {
+    const { PAPER_PROMPT, leanStatement } = await import("../core/paper");
+    expect(PAPER_PROMPT).toMatch(/two to four pages/);
+    expect(PAPER_PROMPT).toMatch(/Also verified in Lean/);
+    expect(PAPER_PROMPT).toMatch(/proof idea of two to five sentences/);
+    expect(leanStatement("import Mathlib\n\nopen Nat\n\ntheorem t (n : ℕ) : n = n := by sorry\n")).toBe("open Nat\n\ntheorem t (n : ℕ) : n = n");
   });
 });
