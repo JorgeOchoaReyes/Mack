@@ -47,13 +47,28 @@ function firstSentence(text: string): string {
  * The problem's plan beside the chat, short by default: the goal, a one-line outlook and one line per step.
  * Everything else (the full outlook, why a step matters, what came of it) opens on a click.
  */
-export function PlanView({ projectId, onAsk, onClose, onOpenInProve, onOpenRun, onShowMe, savedKey, onOpenWalkthroughs }: { projectId: string; onAsk: (text: string) => void; onClose: () => void; onOpenInProve?: (path: string) => void; onOpenRun?: (id: string) => void; onShowMe?: (file: string, savedId?: string) => void; savedKey?: number; onOpenWalkthroughs?: () => void }) {
+export function PlanView({ projectId, onAsk, onClose, onOpenInProve, onOpenRun, onShowMe, savedKey, onOpenWalkthroughs, paperRequest, onPaperStarted }: { projectId: string; onAsk: (text: string) => void; onClose: () => void; onOpenInProve?: (path: string) => void; onOpenRun?: (id: string) => void; onShowMe?: (file: string, savedId?: string) => void; savedKey?: number; onOpenWalkthroughs?: () => void; paperRequest?: number; onPaperStarted?: () => void }) {
   const [plan, setPlan] = useState<Plan | null>(null);
   const [goalOpen, setGoalOpen] = useState(false);
   const [openSteps, setOpenSteps] = useState<Set<string>>(new Set());
   const [showFinished, setShowFinished] = useState(false);
   const [pathOf, setPathOf] = useState<Proved | null>(null);
   const [shareOf, setShareOf] = useState<Proved | null>(null);
+  const writePaper = async () => {
+    setPaper({ busy: true });
+    try {
+      setPaper({ busy: false, done: await api.writePaper(projectId) });
+    } catch (e) {
+      setPaper({ busy: false, error: e instanceof Error ? e.message : String(e) });
+    }
+  };
+  // The chat's /paper command: each new request starts one.
+  useEffect(() => {
+    if (!paperRequest) return;
+    onPaperStarted?.();
+    void writePaper();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [paperRequest]);
   const [paper, setPaper] = useState<{ busy: boolean; error?: string; done?: Awaited<ReturnType<typeof api.writePaper>> }>({ busy: false });
   // Each proved result is one line until opened: its statement, where it came from and the rest of its actions.
   const [openProved, setOpenProved] = useState<Set<string>>(new Set());
@@ -108,6 +123,29 @@ export function PlanView({ projectId, onAsk, onClose, onOpenInProve, onOpenRun, 
     <aside className="plan">
       {pathOf && <ProofPathView projectId={projectId} proved={pathOf} onClose={() => setPathOf(null)} onOpenInProve={onOpenInProve} onOpenRun={onOpenRun} />}
       {shareOf && <ShareProofDialog projectId={projectId} proved={shareOf} onClose={() => setShareOf(null)} />}
+      {(paper.busy || paper.error || paper.done) && (
+        <div className="plan-paper">
+          {paper.busy && <div className="notice small">Writing a paper of what Lean verified…</div>}
+          {paper.error && <div className="notice notice-bad small">{paper.error}</div>}
+          {paper.done && (
+            <div className="notice notice-ok small">
+              <b>{paper.done.title}</b>: {paper.done.results} verified result{paper.done.results === 1 ? "" : "s"}, ${paper.done.usd.toFixed(2)}.{" "}
+              {paper.done.pdf && (
+                <button className="link small" onClick={() => void api.openPaper(projectId, paper.done!.pdf!)}>
+                  Open PDF
+                </button>
+              )}{" "}
+              <button className="link small" onClick={() => void api.openPaper(projectId, paper.done!.tex)}>
+                Open .tex
+              </button>
+              {!paper.done.pdf && (
+                <div>{paper.done.buildError ? `The PDF did not build with ${paper.done.engine}: ${paper.done.buildError}` : "No LaTeX is installed, so there is no PDF: compile the .tex with Tectonic, XeLaTeX or Overleaf."}</div>
+              )}
+              {paper.done.unmentioned.length > 0 && <div>Not named in the text (only in the appendix): {paper.done.unmentioned.join(", ")}.</div>}
+            </div>
+          )}
+        </div>
+      )}
       <div className="plan-head">
         <span className="plan-head-title">Plan</span>
         {counted.length > 0 && (
@@ -180,36 +218,11 @@ export function PlanView({ projectId, onAsk, onClose, onOpenInProve, onOpenRun, 
                   className="link small plan-proved-all"
                   disabled={paper.busy}
                   title="Write a LaTeX paper whose theorems are exactly these results, with every Lean proof in an appendix. Uses the chat's model; a PDF too when LaTeX is installed."
-                  onClick={async () => {
-                    setPaper({ busy: true });
-                    try {
-                      setPaper({ busy: false, done: await api.writePaper(projectId) });
-                    } catch (e) {
-                      setPaper({ busy: false, error: e instanceof Error ? e.message : String(e) });
-                    }
-                  }}
+                  onClick={() => void writePaper()}
                 >
                   <FileText size={12} /> {paper.busy ? "Writing paper…" : "Write paper"}
                 </button>
               </div>
-              {paper.error && <div className="notice notice-bad small">{paper.error}</div>}
-              {paper.done && (
-                <div className="notice notice-ok small">
-                  <b>{paper.done.title}</b>: {paper.done.results} verified result{paper.done.results === 1 ? "" : "s"}, ${paper.done.usd.toFixed(2)}.{" "}
-                  {paper.done.pdf && (
-                    <button className="link small" onClick={() => void api.openPaper(projectId, paper.done!.pdf!)}>
-                      Open PDF
-                    </button>
-                  )}{" "}
-                  <button className="link small" onClick={() => void api.openPaper(projectId, paper.done!.tex)}>
-                    Open .tex
-                  </button>
-                  {!paper.done.pdf && (
-                    <div>{paper.done.buildError ? `The PDF did not build with ${paper.done.engine}: ${paper.done.buildError}` : "No LaTeX is installed, so there is no PDF: compile the .tex with Tectonic, XeLaTeX or Overleaf."}</div>
-                  )}
-                  {paper.done.unmentioned.length > 0 && <div>Not named in the text (only in the appendix): {paper.done.unmentioned.join(", ")}.</div>}
-                </div>
-              )}
               <ul>
                 {proved.map((x) => {
                   const open = openProved.has(x.file);

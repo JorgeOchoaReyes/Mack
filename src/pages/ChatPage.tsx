@@ -85,6 +85,8 @@ export function ChatPage({ project, hasProjects, onCreateProject, incomingDraft,
   const [busy, setBusy] = useState(false);
   const [streaming, setStreaming] = useState("");
   const [status, setStatus] = useState("");
+  /** Bumped by /paper: the plan panel writes the paper and shows its progress. */
+  const [paperRequest, setPaperRequest] = useState(0);
   const [error, setError] = useState("");
   const [suggestion, setSuggestion] = useState<string | null>(null);
   const [approvals, setApprovals] = useState<PendingApproval[]>([]);
@@ -335,6 +337,15 @@ I am new to this. Explain the problem in plain words, tell me honestly how hard 
     { name: "/remind", hint: "Have the assistant come back to something later", group: "Start", insert: "In 30 minutes, remind yourself to " },
     { name: "/new", hint: "Start a new chat", group: "Chat", run: () => void openSession(null) },
     { name: "/export", hint: "Save this chat as Markdown, secrets masked", group: "Chat", run: () => session && void api.exportSession(projectId, session.id) },
+    {
+      name: "/paper",
+      hint: "Write a LaTeX paper (and PDF) of everything Lean verified in this problem",
+      group: "Chat",
+      run: () => {
+        setPlanOpen(true);
+        setPaperRequest(Date.now());
+      },
+    },
     { name: "/memory", hint: "What Mack remembers about this problem", group: "Panels", run: () => setPanel("memory") },
     { name: "/review", hint: "Uncommitted changes; open a pull request", group: "Panels", run: () => setPanel("review") },
     { name: "/pr", hint: "Open a pull request with this chat's work: in your repository or the Mack one", group: "Panels", run: () => setPanel("review") },
@@ -637,7 +648,7 @@ I am new to this. Explain the problem in plain words, tell me honestly how hard 
         />
       </section>
       {planOpen && <Resizer width={planShown} onWidth={setPlanWidth} side="right" defaultWidth={320} label="Resize the plan" />}
-      {planOpen && <PlanView projectId={projectId} onAsk={(q) => void sendMessage(false, q)} onClose={() => setPlanOpen(false)} onOpenInProve={onOpenInProve} onOpenRun={onOpenRun} onShowMe={setShowMe} savedKey={savedKey} onOpenWalkthroughs={onOpenWalkthroughs} />}
+      {planOpen && <PlanView projectId={projectId} onAsk={(q) => void sendMessage(false, q)} onClose={() => setPlanOpen(false)} onOpenInProve={onOpenInProve} onOpenRun={onOpenRun} onShowMe={setShowMe} savedKey={savedKey} onOpenWalkthroughs={onOpenWalkthroughs} paperRequest={paperRequest} onPaperStarted={() => setPaperRequest(0)} />}
       {showMe && projectId && <ShowMe key={`${showMe.file}|${showMe.id ?? ""}`} projectId={projectId} file={showMe.file} savedId={showMe.id} onClose={() => (setShowMeState(null), setSavedKey((k) => k + 1))} onAsk={setDraft} />}
     </div>
   );
