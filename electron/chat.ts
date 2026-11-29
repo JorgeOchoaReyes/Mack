@@ -1207,8 +1207,20 @@ export function registerChat(d: Deps): ChatControl {
     if (!provider) throw new Error(`GitHub's machines have keys for ${CLOUD_PROVIDERS.join(", ")} only; choose one of them in Setup → Model.`);
     const model = s.models[s.provider];
     if (!model) throw new Error("Choose a model in Setup first.");
+    // A chat that is working is stopped first (Autopilot too), so it carries on in one place only: on GitHub's machines.
+    if (sessionId && live.has(sessionId)) {
+      const l = live.get(sessionId)!;
+      l.session.auto = false;
+      l.ctl.abort();
+      for (let i = 0; i < 100 && live.has(sessionId); i++) await new Promise((r) => setTimeout(r, 100));
+      if (live.has(sessionId)) throw new Error("The chat's turn did not stop; press Stop, then hand it off again.");
+    }
     const sess = sessionId ? (loadSession(p.id, sessionId) ?? undefined) : undefined;
-    if (sess && live.has(sess.id)) throw new Error("Stop the chat's turn before handing it off.");
+    if (sess?.auto) {
+      sess.auto = false;
+      autoTurns.delete(sess.id);
+      saveSession(sess);
+    }
     const plan = await planOf(p);
     const firstAsk = sess?.messages.find((m) => m.role === "user" && (m.source ?? "person") === "person");
     const goal = plan.goal || (firstAsk && firstAsk.role === "user" ? firstAsk.content.slice(0, 1500) : "") || p.name;

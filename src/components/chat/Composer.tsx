@@ -4,7 +4,7 @@
 // (`/skill …`, which Mack runs before the model's first step) or act in the
 // window (`/new`, `/memory`, …); the menu says which.
 
-import { ArrowUp, Brain, ChevronDown, FileText, GitPullRequest, Lightbulb, Paperclip, Rocket, Slash, Square, X, Zap } from "lucide-react";
+import { ArrowUp, Brain, ChevronDown, Cloud, FileText, GitPullRequest, Lightbulb, Paperclip, Rocket, Slash, Square, X, Zap } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { ReasoningEffort } from "../../api";
 
@@ -46,6 +46,8 @@ type Props = {
   onPullRequest?: () => void;
   /** Writes the paper of what Lean verified (/paper). */
   onPaper?: () => void;
+  /** Opens the panel that hands this chat to GitHub's machines (/cloud). */
+  onCloud?: () => void;
 };
 
 const NATIVE_SIZING = typeof CSS !== "undefined" && CSS.supports("field-sizing", "content");
@@ -163,6 +165,11 @@ export function Composer(p: Props) {
           {p.onPullRequest && (
             <button type="button" className="composer-tool" title="Pull request: send this chat's work to your own repository, or share it on the Mack repository" disabled={p.disabled} onClick={p.onPullRequest}>
               <GitPullRequest size={15} />
+            </button>
+          )}
+          {p.onCloud && (
+            <button type="button" className="composer-tool" title="Continue on GitHub: hand this chat and the problem folder to a research session on GitHub's machines, and bring its results back later" disabled={p.disabled} onClick={p.onCloud}>
+              <Cloud size={15} />
             </button>
           )}
           {p.onPaper && (
