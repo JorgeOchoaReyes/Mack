@@ -1193,3 +1193,15 @@ button.plan-proved-head .chev { color: var(--muted); transition: transform 0.12s
 .chat-scroll { contain: strict; }
 .show-earlier { all: unset; cursor: pointer; align-self: center; width: fit-content !important; margin: 4px auto 8px; padding: 6px 14px; border-radius: 99px; border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--muted); font-size: 12.5px; }
 .show-earlier:hover { color: var(--text); border-color: var(--accent-edge); }
+
+/* Papers screen. */
+.paper-list { list-style: none; margin: 16px 0 0; padding: 0; display: grid; gap: 10px; max-width: 860px; }
+.paper-card { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; align-items: center; padding: 14px 16px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); }
+.paper-icon { width: 40px; height: 40px; border-radius: 10px; display: grid; place-items: center; background: var(--accent-soft); color: var(--accent-text); }
+.paper-title { font-weight: 620; font-size: 14.5px; line-height: 1.35; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.paper-latest { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 99px; background: var(--ok-soft); color: var(--ok); }
+.paper-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; margin-top: 4px; }
+.paper-meta span { display: inline-flex; align-items: center; gap: 4px; }
+.paper-meta code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 320px; }
+.paper-actions { display: flex; gap: 6px; }
+@media (max-width: 640px) { .paper-card { grid-template-columns: auto minmax(0, 1fr); } .paper-actions { grid-column: 1 / -1; } }

@@ -21,7 +21,7 @@ import { autopilotNext, lastAssistantText, idleAutopilotTurn } from "../core/cha
 import { projectFiles, pullFromCloud, sendToCloud } from "../core/handoff";
 import { copyDraft, linkDraft, notebookText } from "../core/share";
 import { RESEARCH_DIR, researchSlug } from "../core/research-store";
-import { assemblePaper, PAPER_PROMPT, paperRequest, parsePaper, savePaper, unmentioned, type PaperItem, type PaperParts } from "../core/paper";
+import { assemblePaper, listPapers, PAPER_PROMPT, paperRequest, parsePaper, savePaper, unmentioned, type PaperItem, type PaperParts } from "../core/paper";
 import { confine, imageDataUrl, imageType, MAX_IMAGE_BYTES, pdfText, registerTools, SUB_AGENT_TOOLS, toolSpecs, truncate, type ToolCall } from "../core/chat/tools";
 import { changes, fileDiff, initRepo, isRepo } from "../core/git";
 import { openCommunityPr, openProjectPr, originRepo, type PullRequest } from "../core/github";
@@ -822,6 +822,7 @@ export function registerChat(d: Deps): ChatControl {
     return { ...saved, title: parts.title, results: items.length, unmentioned: unmentioned(parts.body, items), usd: meter.spent };
   };
   ipcMain.handle("paper:write", (_e, projectId: string) => writePaperFor(projectId));
+  ipcMain.handle("paper:list", (_e, projectId: string) => listPapers(project(projectId).folder));
 
   /** Open a file Mack wrote in a problem folder (the paper) with the computer's own app for it. */
   ipcMain.handle("paper:open", async (_e, projectId: string, path: string) => {

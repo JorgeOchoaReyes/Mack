@@ -6,7 +6,7 @@
 // and how it was checked, so the paper never claims more than Lean showed.
 
 import { execFile } from "node:child_process";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, stat, writeFile } from "node:fs/promises";
 import { join } from "node:path";
 
 export type PaperItem = { file: string; theorem?: string; summary?: string; statement: string; proof: string; how: "verify_lean" | "proof_run" };
@@ -182,4 +182,36 @@ export async function savePaper(folder: string, name: string, tex: string): Prom
     return { tex: join(dir, file), pdf: join(dir, `${name}.pdf`), engine: e.cmd };
   }
   return { tex: join(dir, file), ...(failed ?? {}) };
+}
+
+/** A paper Mack wrote in a problem's paper/ folder. Paths are relative to the problem folder. */
+export type PaperInfo = { name: string; title: string; tex?: string; pdf?: string; results: number; at: number };
+
+/** The papers in a problem folder, newest first: each .tex with its PDF when there is one, and what it says about itself. */
+export async function listPapers(folder: string): Promise<PaperInfo[]> {
+  let names: string[];
+  try {
+    names = await readdir(join(folder, "paper"));
+  } catch {
+    return [];
+  }
+  const out = new Map<string, PaperInfo>();
+  for (const f of names) {
+    const m = /^(.+)\.(tex|pdf)$/i.exec(f);
+    if (!m) continue;
+    const [, name, ext] = m;
+    const info = out.get(name) ?? { name, title: name, results: 0, at: 0 };
+    const at = (await stat(join(folder, "paper", f))).mtimeMs;
+    info.at = Math.max(info.at, at);
+    if (ext.toLowerCase() === "pdf") info.pdf = `paper/${f}`;
+    else {
+      info.tex = `paper/${f}`;
+      const tex = await readFile(join(folder, "paper", f), "utf8").catch(() => "");
+      info.title = /\\title\{([^}]*)\}/.exec(tex)?.[1]?.trim() || name;
+      // Mack's appendix gives each verified result a subsection of its own.
+      info.results = (tex.match(/\\subsection\*\{\\texttt\{/g) ?? []).length;
+    }
+    out.set(name, info);
+  }
+  return [...out.values()].sort((a, b) => b.at - a.at);
 }
