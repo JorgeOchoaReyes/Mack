@@ -85,6 +85,7 @@ const api = {
   openPr: (projectId: string, sessionId: string | null, title: string) => ipcRenderer.invoke("github:pr", projectId, sessionId, title),
   researchShare: (projectId: string, sessionId: string | null, where: "copy" | "link", title: string) => ipcRenderer.invoke("research:share", projectId, sessionId, where, title),
   clearPlan: (projectId: string) => ipcRenderer.invoke("plan:clear", projectId),
+  checkTools: () => ipcRenderer.invoke("chat:checkTools"),
   cloudSend: (projectId: string, sessionId: string | null, o: { hours?: number; budget?: number; effort?: string }) => ipcRenderer.invoke("cloud:send", projectId, sessionId, o),
   cloudPull: (projectId: string) => ipcRenderer.invoke("cloud:pull", projectId),
   swarmRecords: (projectId: string, sessionId: string) => ipcRenderer.invoke("swarms:records", projectId, sessionId),

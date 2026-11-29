@@ -128,6 +128,8 @@ export const api = {
   researchShare: (projectId: string, sessionId: string | null, where: "copy" | "link", title: string) =>
     m().researchShare(projectId, sessionId, where, title) as Promise<{ url: string; slug: string; own?: PullRequest; repo?: string; private?: boolean }>,
   clearPlan: (projectId: string) => m().clearPlan(projectId) as Promise<Plan>,
+  /** One short request: does the chosen chat model call Mack's tools through this provider? */
+  checkTools: () => m().checkTools() as Promise<{ ok: boolean; message: string }>,
   /** Hand the problem and this chat to a research session on GitHub's machines (the repo owner only). */
   cloudSend: (projectId: string, sessionId: string | null, o: { hours?: number; budget?: number; effort?: "low" | "medium" | "high" }) => m().cloudSend(projectId, sessionId, o) as Promise<{ branch: string; runs: string }>,
   /** Bring the newest cloud results for the problem into its folder; their conversation comes back as a new chat. */

@@ -110,6 +110,25 @@ export function announcesWork(text: string): boolean {
   return /\b(I['’]ll|I will|I am going to|I'm going to|Let me|Next,? I|I'll now|I will now|Now I)\b/i.test(text) && !/\?\s*$/.test(text.trim());
 }
 
+/** A reply that says the model cannot reach the project or has no tools: what a model says when it never saw Mack's instructions. */
+export function claimsNoAccess(text: string): boolean {
+  return [
+    /\b(need|without|no|lack|restore[ds]?)\b[^.\n]{0,30}\b(file|filesystem|folder|directory|project)\b[^.\n]{0,20}\baccess\b/i,
+    /\bno (file|directory|folder)\b[^.\n]{0,40}\b(can be|is) (read|reached|accessed)\b/i,
+    /\bno filesystem\b/i,
+    /\bno (write|file|lean)[^.\n]{0,30}\btools?\b[^.\n]{0,20}\b(exists?|available)\b/i,
+    /\bcannot (read|reach|access|open)\b[^.\n]{0,40}\b(file|folder|project|director)/i,
+  ].some((r) => r.test(text));
+}
+
+/**
+ * Sent once when the model says it has no access: its tools again, in the conversation itself, for a provider that
+ * drops or replaces the system prompt.
+ */
+export function accessReminder(tools?: string[], own: ToolSpec[] = []): string {
+  return `You do have access. Mack runs your tools on the person's computer, inside the problem folder; paths are relative to it, and there is nothing to restore. Your tools are exactly these (call one in a \`\`\`tool block, as {"name": ..., "args": {...}}):\n\n${toolsPrompt(tools, own)}\n\nStart now: call \`list_files\` with {"path": "."} and continue the work from what it shows.`;
+}
+
 export const NUDGE = "Your last reply was empty, so nothing reached the person. Reply now: make the tool call their message asks for, or answer in words.";
 /** The most a chat reply may use, thinking included. */
 export const REPLY_TOKENS = 32768;
@@ -306,6 +325,7 @@ export async function runTurn(session: ChatSession, o: TurnOptions): Promise<voi
   // A turn that ends without a single call while it should be working (on Autopilot, or after saying what it will do) is sent back once.
   let acted = false;
   let actNudged = false;
+  let accessNudged = false;
   let effort = o.effort;
   for (let step = 1; step <= maxSteps; step++) {
     if (o.signal?.aborted) return o.onEvent({ type: "error", message: "Stopped." });
@@ -354,6 +374,11 @@ export async function runTurn(session: ChatSession, o: TurnOptions): Promise<voi
         const note = truncated ? CUT_OFF : NO_ANSWER;
         session.messages.push({ role: "assistant", content: note, at: Date.now() });
         o.onEvent({ type: "assistant", content: note, tokens: 0 });
+      } else if (!acted && !accessNudged && claimsNoAccess(visibleText(reply))) {
+        accessNudged = true;
+        o.onEvent({ type: "status", message: "The assistant said it cannot reach the project; Mack is sending it its tools again." });
+        session.messages.push({ role: "user", content: accessReminder(o.tools, o.ownTools?.()), at: Date.now(), source: "mack" });
+        continue;
       } else if (!acted && !actNudged && (o.auto?.() || (visibleText(reply).length < 600 && announcesWork(visibleText(reply))))) {
         actNudged = true;
         o.onEvent({ type: "status", message: "The assistant said what it would do without doing it; Mack is asking it to act now." });
@@ -402,6 +427,24 @@ export function untilStopped(p: Promise<ToolOutcome>, call: { name: string; args
       (e) => (signal.removeEventListener("abort", onAbort), signal.aborted ? resolve(stopped()) : reject(e)),
     );
   });
+}
+
+export const TOOL_CHECK = 'This is a check that your tools reach you. Call `list_files` with {"path": "."} now, in a ```tool block, and nothing else.';
+
+/**
+ * Whether a provider and model get Mack's instructions and call its tools in Mack's format: one short request with the
+ * chat's system prompt, asking for a `list_files` call. Nothing is executed.
+ */
+export async function checkTools(o: { provider: ModelProvider; model: string; effort?: ReasoningEffort; signal?: AbortSignal }): Promise<{ ok: boolean; message: string }> {
+  const tools = toolSpecs().map((t) => t.name);
+  const system = systemPrompt({ projectName: "Tool check", memory: "", tools });
+  const r = await o.provider.chat({ model: o.model, messages: toModelMessages(system, [{ role: "user", content: TOOL_CHECK, at: Date.now() }]), maxTokens: 4096, temperature: 0, reasoningEffort: o.effort, signal: o.signal });
+  const { calls, errors } = parseToolCalls(r.content, tools);
+  const said = visibleText(r.content).replace(/\s+/g, " ").slice(0, 240);
+  if (calls.some((c) => c.name === "list_files")) return { ok: true, message: `${o.model} called list_files in Mack's format: its tools reach it.` };
+  if (calls.length) return { ok: true, message: `${o.model} called ${calls.map((c) => c.name).join(", ")} instead of list_files, in Mack's format: its tools reach it.` };
+  if (errors.length) return { ok: false, message: `${o.model} tried a tool Mack does not have (${errors[0].replace(/^A tool block could not be read: /, "").split(".")[0]}). It may not be getting Mack's instructions from this provider; try another provider or model.` };
+  return { ok: false, message: `${o.model} made no tool call${said ? `; it said: "${said}"` : ""}. It may not be getting Mack's instructions from this provider, or may not follow its tool format; try another provider or model.` };
 }
 
 /** A sub-agent: one task, its own short conversation, fewer tools, and its final answer as the result. */

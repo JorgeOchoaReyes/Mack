@@ -41,6 +41,7 @@ export function SettingsPage({ settings, saveSettings }: Props) {
           onChange={(v) => void saveSettings({ autopilotNewChats: v })}
           label="Start new chats on Autopilot" tip="The assistant works end to end without asking, until done or the spending limit."
         />
+        <ToolCheck />
       </section>
 
       <section className="settings-group">
@@ -492,6 +493,35 @@ function ProofExport() {
         Export
       </Button>
       {note && <span className="field-hint">{note}</span>}
+    </div>
+  );
+}
+
+/** Asks the chat model for one tool call, to see whether the provider delivers Mack's instructions and tools. */
+function ToolCheck() {
+  const [busy, setBusy] = useState(false);
+  const [result, setResult] = useState<{ ok: boolean; message: string } | null>(null);
+  return (
+    <div className="row gap-sm" style={{ marginTop: 10, flexWrap: "wrap" }}>
+      <Button
+        size="sm"
+        loading={busy}
+        title="Sends one short request with the chat's instructions and checks that the model calls Mack's list_files tool. Costs one small call."
+        onClick={async () => {
+          setBusy(true);
+          setResult(null);
+          try {
+            setResult(await api.checkTools());
+          } catch (e) {
+            setResult({ ok: false, message: e instanceof Error ? e.message : String(e) });
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        Check the chat model's tools
+      </Button>
+      {result && <span className={`small ${result.ok ? "ok" : "bad"}`}>{result.message}</span>}
     </div>
   );
 }
