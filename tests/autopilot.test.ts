@@ -94,3 +94,20 @@ describe("Autopilot's plan", () => {
     expect("message" in going && going.message).toMatch(/^Continue with the plan/);
   });
 });
+
+describe("Autopilot keeps the main goal in view", () => {
+  it("names the goal every turn, and every few turns asks to attempt it or name what blocks it", async () => {
+    const { GOAL_EVERY, goalCheck } = await import("../core/chat/autopilot");
+    const p: Plan = { goal: "Prove the Erdős–Straus conjecture for every n", outlook: "", steps: [step("s1", "done"), step("s2", "todo")], updatedAt: 1, proved: [{ file: "A.lean", theorem: "erdosStraus_mod24", how: "verify_lean", at: 1 }] as Plan["proved"] };
+    const normal = autopilotNext({ plan: p, failed: false, extendAsks: 0, turn: 1 });
+    expect("message" in normal && normal.message).toContain('toward the main goal ("Prove the Erdős–Straus conjecture for every n")');
+    expect("message" in normal && normal.message).toContain("how it moves the main goal forward");
+    const check = autopilotNext({ plan: p, failed: false, extendAsks: 0, turn: GOAL_EVERY });
+    expect(check).toEqual({ message: goalCheck(p), extendAsks: 0 });
+    expect(goalCheck(p)).toMatch(/erdosStraus_mod24[\s\S]*attempt the main theorem[\s\S]*missing piece/);
+    // Not instead of an error, a missing plan or an idle correction.
+    expect(autopilotNext({ plan: p, failed: true, extendAsks: 0, turn: GOAL_EVERY })).toMatchObject({ message: FAILED_TURN });
+    const { AUTO_PROMPT } = await import("../core/chat/agent");
+    expect(AUTO_PROMPT).toMatch(/Never lose the main goal/);
+  });
+});

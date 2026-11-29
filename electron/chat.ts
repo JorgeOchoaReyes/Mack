@@ -528,7 +528,7 @@ export function registerChat(d: Deps): ChatControl {
     if (!fresh?.auto || live.has(session.id)) return;
     const idle = failed ? (autoIdle.get(session.id) ?? 0) : idleAutopilotTurn(fresh.messages) ? (autoIdle.get(session.id) ?? 0) + 1 : 0;
     autoIdle.set(session.id, idle);
-    const next = autopilotNext({ plan, failed, extendAsks: autoExtendAsks.get(session.id) ?? 0, lastReply: lastAssistantText(fresh.messages), idle });
+    const next = autopilotNext({ plan, failed, extendAsks: autoExtendAsks.get(session.id) ?? 0, lastReply: lastAssistantText(fresh.messages), idle, turn: n });
     if ("stop" in next) return stop(`Autopilot paused: ${next.stop}. If the work is not finished, send a message saying what to do next.`);
     autoExtendAsks.set(session.id, next.extendAsks);
     autoTurns.set(session.id, n);
