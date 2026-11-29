@@ -1,4 +1,4 @@
-import { History, AlarmClock, BookOpen, BookOpenCheck, Bot, Calculator, ChevronRight, FileCheck2, FileCode, GitPullRequest, Globe, MessagesSquare, Network, Route, Rows3, Shapes, Terminal, Users, CircleCheck, CircleDashed, CircleDot, CircleSlash, Lightbulb, OctagonAlert, PenLine, ShieldCheck, Sparkles, X, type LucideIcon } from "lucide-react";
+import { History, AlarmClock, BookOpen, BookOpenCheck, Bot, Calculator, ChevronRight, FileCheck2, FileCode, FileText, GitPullRequest, Globe, MessagesSquare, Network, Route, Rows3, Shapes, Terminal, Users, CircleCheck, CircleDashed, CircleDot, CircleSlash, Lightbulb, OctagonAlert, PenLine, ShieldCheck, Sparkles, X, type LucideIcon } from "lucide-react";
 import { useEffect, useState } from "react";
 import { api, type ChatWire, type SavedWalkthrough, type Plan, type PlanStep, type Proved, type StepKind, type StepStatus, type StepVia } from "../api";
 import { ProofPathView } from "./ProofPathView";
@@ -54,6 +54,7 @@ export function PlanView({ projectId, onAsk, onClose, onOpenInProve, onOpenRun, 
   const [showFinished, setShowFinished] = useState(false);
   const [pathOf, setPathOf] = useState<Proved | null>(null);
   const [shareOf, setShareOf] = useState<Proved | null>(null);
+  const [paper, setPaper] = useState<{ busy: boolean; error?: string; done?: Awaited<ReturnType<typeof api.writePaper>> }>({ busy: false });
   // Each proved result is one line until opened: its statement, where it came from and the rest of its actions.
   const [openProved, setOpenProved] = useState<Set<string>>(new Set());
   const toggleProved = (file: string) =>
@@ -175,7 +176,40 @@ export function PlanView({ projectId, onAsk, onClose, onOpenInProve, onOpenRun, 
                     <BookOpenCheck size={12} /> Whole proof
                   </button>
                 )}
+                <button
+                  className="link small plan-proved-all"
+                  disabled={paper.busy}
+                  title="Write a LaTeX paper whose theorems are exactly these results, with every Lean proof in an appendix. Uses the chat's model; a PDF too when LaTeX is installed."
+                  onClick={async () => {
+                    setPaper({ busy: true });
+                    try {
+                      setPaper({ busy: false, done: await api.writePaper(projectId) });
+                    } catch (e) {
+                      setPaper({ busy: false, error: e instanceof Error ? e.message : String(e) });
+                    }
+                  }}
+                >
+                  <FileText size={12} /> {paper.busy ? "Writing paper…" : "Write paper"}
+                </button>
               </div>
+              {paper.error && <div className="notice notice-bad small">{paper.error}</div>}
+              {paper.done && (
+                <div className="notice notice-ok small">
+                  <b>{paper.done.title}</b>: {paper.done.results} verified result{paper.done.results === 1 ? "" : "s"}, ${paper.done.usd.toFixed(2)}.{" "}
+                  {paper.done.pdf && (
+                    <button className="link small" onClick={() => void api.openPaper(projectId, paper.done!.pdf!)}>
+                      Open PDF
+                    </button>
+                  )}{" "}
+                  <button className="link small" onClick={() => void api.openPaper(projectId, paper.done!.tex)}>
+                    Open .tex
+                  </button>
+                  {!paper.done.pdf && (
+                    <div>{paper.done.buildError ? `The PDF did not build with ${paper.done.engine}: ${paper.done.buildError}` : "No LaTeX is installed, so there is no PDF: compile the .tex with Tectonic, XeLaTeX or Overleaf."}</div>
+                  )}
+                  {paper.done.unmentioned.length > 0 && <div>Not named in the text (only in the appendix): {paper.done.unmentioned.join(", ")}.</div>}
+                </div>
+              )}
               <ul>
                 {proved.map((x) => {
                   const open = openProved.has(x.file);

@@ -1149,3 +1149,7 @@ body:has(.resizer.dragging) { cursor: col-resize; user-select: none; }
 .settings-page .gh-accounts { padding-bottom: 12px; }
 .settings-page .global-spend .field > .inline-fields { width: auto; }
 .settings-page .global-spend .field > .inline-fields > select.input { flex: none; width: 130px; }
+
+/* Back to the newest message after scrolling up, sticky at the bottom of the chat. */
+.jump-latest { position: sticky; bottom: 10px; align-self: center; width: fit-content !important; margin: 0 auto; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; border-radius: 99px; border: 1px solid var(--border-strong); background: var(--surface-2); color: var(--text); font-size: 12.5px; cursor: pointer; box-shadow: 0 4px 14px rgba(0,0,0,0.25); z-index: 2; }
+.jump-latest:hover { border-color: var(--accent-edge); }
