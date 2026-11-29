@@ -1,0 +1,17 @@
+// TeX in chat messages, typeset with KaTeX. KaTeX builds the markup itself from
+// the TeX (with `trust` off it allows no links, classes, styles or raw HTML), so
+// model text still cannot inject markup of its own; a formula KaTeX cannot parse
+// is shown as its source, in red.
+
+import katex from "katex";
+import "katex/dist/katex.min.css";
+import { memo } from "react";
+
+export function texHtml(tex: string, display: boolean): string {
+  return katex.renderToString(tex, { displayMode: display, throwOnError: false, trust: false, strict: "ignore", maxExpand: 500, maxSize: 20, output: "html" });
+}
+
+export const TeX = memo(function TeX({ tex, display = false }: { tex: string; display?: boolean }) {
+  // eslint-disable-next-line react/no-danger -- KaTeX's own output, built with trust off.
+  return <span className={display ? "md-math md-math-display" : "md-math"} title={tex} dangerouslySetInnerHTML={{ __html: texHtml(tex, display) }} />;
+});
