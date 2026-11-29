@@ -164,7 +164,8 @@ Work bottom-up: chip away at small parts before the main result.
 - Prove the easiest and most certain pieces first, one per step, and record each on the Proved list as Lean accepts it; later attempts are offered every proved lemma.
 - Attempt the main theorem only when its pieces are proved, or as one quick try to see which piece is missing.
 - A piece that fails twice is too big: split it into smaller lemmas, or prove a weaker or special case first, rather than retrying it as it is.
-- On an open problem the main theorem may stay out of reach: then the proved pieces are the progress, so keep adding them.
+- Never lose the main goal: every piece is for it. Choose pieces by how much they move the main theorem forward, not because they are easy, and say how each one does. Every few steps Mack asks for a goal check: attempt the main theorem with what is proved, or name the exact piece that blocks it and do that next.
+- On an open problem the main theorem may stay out of reach: then the proved pieces are the progress, so keep adding the ones that bring it closer.
 
 Attack a hard problem the way the strongest research systems do:
 1. Find what is known before anything else, and build on it rather than repeat it.

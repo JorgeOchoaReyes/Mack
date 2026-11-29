@@ -59,7 +59,19 @@ export type AutoNext = { stop: string } | { message: string; extendAsks: number 
  * The message that starts Autopilot's next turn, or why it stops. `extendAsks` counts the turns in a row it has
  * asked for new steps on a finished plan; `idle`, the turns in a row that made no tool call.
  */
-export function autopilotNext(o: { plan: Plan; failed: boolean; extendAsks: number; lastReply?: string; idle?: number }): AutoNext {
+/** Every this many Autopilot turns, the main goal is checked against what is proved: the small pieces are for it. */
+export const GOAL_EVERY = 5;
+
+/** The main goal, as the plan states it, for the messages that keep it in view. */
+const goalOf = (plan: Plan) => plan.goal.trim().replace(/\s+/g, " ").slice(0, 300);
+
+/** Sent every GOAL_EVERY turns while steps remain: try the main result now, or name what blocks it and make that next. */
+export function goalCheck(plan: Plan): string {
+  const proved = (plan.proved ?? []).map((p) => p.theorem ?? p.file);
+  return `Goal check. The main goal is: "${goalOf(plan) || "the problem itself"}". ${proved.length ? `Lean has proved ${proved.length} result${proved.length === 1 ? "" : "s"} so far (${proved.slice(-8).join(", ")}).` : "Nothing is proved yet."} In this turn, either attempt the main theorem (or the largest part of it within reach) from what is proved, with your tools, or, if it is not yet within reach, say in one sentence exactly which missing piece blocks it and make that piece the next plan step with plan_update. Then carry on.`;
+}
+
+export function autopilotNext(o: { plan: Plan; failed: boolean; extendAsks: number; lastReply?: string; idle?: number; turn?: number }): AutoNext {
   if (o.failed) return { message: FAILED_TURN, extendAsks: o.extendAsks };
   // Turns that only talk (claiming no access, or describing work) cost money and do nothing: correct once, then stop.
   if ((o.idle ?? 0) >= MAX_IDLE_TURNS) return { stop: `the assistant made no tool call in ${MAX_IDLE_TURNS} turns in a row` };
@@ -68,7 +80,13 @@ export function autopilotNext(o: { plan: Plan; failed: boolean; extendAsks: numb
   if (!o.plan.steps.length) return { message: MAKE_PLAN, extendAsks: 0 };
   // A fresh plan (nothing started) without a single Lean step is sent back once, before work starts on it.
   if (open.length && !o.plan.steps.some((x) => x.kind === "lean") && o.plan.steps.every((x) => x.status === "todo")) return { message: REWORK_PLAN, extendAsks: 0 };
-  if (open.length) return { message: `Continue with the plan: take the next open step (${open[0].id}: ${open[0].title}), or the most useful one, with your tools in this turn, and report briefly. If it is too big to prove in one go, or has failed before, split it into smaller lemmas with plan_update and prove those first.`, extendAsks: 0 };
+  if (open.length && o.turn && o.turn % GOAL_EVERY === 0) return { message: goalCheck(o.plan), extendAsks: 0 };
+  const goal = goalOf(o.plan);
+  if (open.length)
+    return {
+      message: `Continue with the plan${goal ? ` toward the main goal ("${goal}")` : ""}: take the next open step (${open[0].id}: ${open[0].title}), or the most useful one, with your tools in this turn, and report briefly, saying how it moves the main goal forward. If it is too big to prove in one go, or has failed before, split it into smaller lemmas with plan_update and prove those first.`,
+      extendAsks: 0,
+    };
   if (o.extendAsks >= MAX_EXTEND_ASKS)
     return { stop: `every plan step is done, stuck or dropped, and the assistant added no new step after being asked ${MAX_EXTEND_ASKS} times` };
   return { message: o.extendAsks === 0 ? EXTEND_PLAN : extendAgain(o.lastReply), extendAsks: o.extendAsks + 1 };

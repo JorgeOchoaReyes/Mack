@@ -271,7 +271,7 @@ async function main(): Promise<void> {
         break;
       }
       idle = failed ? idle : idleAutopilotTurn(session.messages) ? idle + 1 : 0;
-      const next = autopilotNext({ plan, failed, extendAsks, lastReply: lastAssistantText(session.messages), idle });
+      const next = autopilotNext({ plan, failed, extendAsks, lastReply: lastAssistantText(session.messages), idle, turn: turns });
       if ("stop" in next) {
         reason = next.stop;
         break;
