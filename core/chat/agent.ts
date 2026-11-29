@@ -346,9 +346,15 @@ export async function runTurn(session: ChatSession, o: TurnOptions): Promise<voi
     const results: ToolOutcome[] = errors.map((e) => ({ name: "invalid", args: {}, ok: false, output: e, protected: false }));
     for (const call of calls) {
       if (o.signal?.aborted) break;
-      const outcome = await o.execute(call);
+      // Stop ends the turn at once: a tool still running (a proof run, a Lean check) is cancelled where it can be and not waited for.
+      const outcome = await untilStopped(o.execute(call), call, o.signal);
       results.push(outcome);
       o.onEvent({ type: "tool", outcome });
+      if (o.signal?.aborted) break;
+    }
+    if (o.signal?.aborted) {
+      session.messages.push({ role: "tool", results, at: Date.now() });
+      return o.onEvent({ type: "error", message: "Stopped." });
     }
     session.messages.push({ role: "tool", results, at: Date.now() });
     // Between steps: what the person sent with "send now" joins the conversation here.
@@ -358,6 +364,24 @@ export async function runTurn(session: ChatSession, o: TurnOptions): Promise<voi
   session.messages.push({ role: "assistant", content: note, at: Date.now() });
   o.onEvent({ type: "assistant", content: note, tokens: 0 });
   o.onEvent({ type: "done" });
+}
+
+/** The tool's outcome, or a "stopped" one the moment the signal aborts, whichever comes first. */
+export function untilStopped(p: Promise<ToolOutcome>, call: { name: string; args: Record<string, unknown> }, signal?: AbortSignal): Promise<ToolOutcome> {
+  if (!signal) return p;
+  const stopped = (): ToolOutcome => ({ name: call.name, args: call.args, ok: false, output: "Stopped by the person before this call finished.", protected: false });
+  if (signal.aborted) {
+    p.catch(() => undefined);
+    return Promise.resolve(stopped());
+  }
+  return new Promise((resolve, reject) => {
+    const onAbort = () => resolve(stopped());
+    signal.addEventListener("abort", onAbort, { once: true });
+    p.then(
+      (x) => (signal.removeEventListener("abort", onAbort), resolve(x)),
+      (e) => (signal.removeEventListener("abort", onAbort), signal.aborted ? resolve(stopped()) : reject(e)),
+    );
+  });
 }
 
 /** A sub-agent: one task, its own short conversation, fewer tools, and its final answer as the result. */

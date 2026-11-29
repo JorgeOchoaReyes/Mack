@@ -32,3 +32,17 @@ describe("Autopilot between turns", () => {
     expect(lastAssistantText([{ role: "assistant", content: "a" }, { role: "user", content: "b" }, { role: "assistant", content: " " }])).toBe("a");
   });
 });
+
+describe("Stop", () => {
+  it("ends a running tool call at once instead of waiting for it", async () => {
+    const { untilStopped } = await import("../core/chat/agent");
+    const ctl = new AbortController();
+    const never = new Promise<never>(() => undefined);
+    const call = { name: "start_proof", args: { file: "A.lean" } };
+    const r = untilStopped(never, call, ctl.signal);
+    ctl.abort();
+    expect(await r).toMatchObject({ name: "start_proof", ok: false, output: expect.stringMatching(/Stopped/) });
+    const done = { ...call, ok: true, output: "fine", protected: false };
+    expect(await untilStopped(Promise.resolve(done), call, new AbortController().signal)).toBe(done);
+  });
+});

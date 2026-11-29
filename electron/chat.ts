@@ -422,7 +422,7 @@ export function registerChat(d: Deps): ChatControl {
             (ev) => {
               if (ev.type === "status") send({ sessionId: session.id, event: { type: "status", message: ev.message } });
             },
-            { projectId: session.projectId, file: path },
+            { projectId: session.projectId, file: path, signal: ctl.signal },
           );
           const solved = record.events.find((x): x is Extract<RunEvent, { type: "solved" }> => x.type === "solved");
           return solved
