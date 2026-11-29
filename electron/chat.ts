@@ -17,7 +17,7 @@ import { proofPath, type ProofPath } from "../core/chat/path";
 import { listWalkthroughs, parseWalkthrough, proofHash, proofsHash, readWalkthrough, readWalkthroughById, saveWalkthrough, SHOWME_ALL_PROMPT, SHOWME_PROMPT, showmeAllRequest, showmeRequest, type StoredWalkthrough, type Walkthrough } from "../core/showme";
 import { listSkills, loadSkill, SKILL_DIR } from "../core/chat/skills";
 import { suggestNext, suggestTitle, type Transcript } from "../core/chat/suggestions";
-import { autopilotNext, lastAssistantText } from "../core/chat/autopilot";
+import { autopilotNext, lastAssistantText, idleAutopilotTurn } from "../core/chat/autopilot";
 import { projectFiles, pullFromCloud, sendToCloud } from "../core/handoff";
 import { copyDraft, linkDraft, notebookText } from "../core/share";
 import { RESEARCH_DIR, researchSlug } from "../core/research-store";
@@ -481,6 +481,8 @@ export function registerChat(d: Deps): ChatControl {
   const autoTurns = new Map<string, number>();
   /** Turns in a row Autopilot has asked each chat to extend a plan with no open steps (core/chat/autopilot.ts). */
   const autoExtendAsks = new Map<string, number>();
+  /** Autopilot turns in a row, per chat, that made no tool call. */
+  const autoIdle = new Map<string, number>();
   /** Turns in a row that failed (a model or network error) on Autopilot. */
   const autoFailures = new Map<string, number>();
 
@@ -489,6 +491,7 @@ export function registerChat(d: Deps): ChatControl {
     const stop = (why: string) => {
       autoTurns.delete(session.id);
       autoExtendAsks.delete(session.id);
+      autoIdle.delete(session.id);
       autoFailures.delete(session.id);
       send({ sessionId: session.id, autoStopped: why });
       void afterTurn(p.id, session);
@@ -502,7 +505,9 @@ export function registerChat(d: Deps): ChatControl {
     const plan = await planOf(p);
     const fresh = loadSession(p.id, session.id);
     if (!fresh?.auto || live.has(session.id)) return;
-    const next = autopilotNext({ plan, failed, extendAsks: autoExtendAsks.get(session.id) ?? 0, lastReply: lastAssistantText(fresh.messages) });
+    const idle = failed ? (autoIdle.get(session.id) ?? 0) : idleAutopilotTurn(fresh.messages) ? (autoIdle.get(session.id) ?? 0) + 1 : 0;
+    autoIdle.set(session.id, idle);
+    const next = autopilotNext({ plan, failed, extendAsks: autoExtendAsks.get(session.id) ?? 0, lastReply: lastAssistantText(fresh.messages), idle });
     if ("stop" in next) return stop(`Autopilot paused: ${next.stop}. If the work is not finished, send a message saying what to do next.`);
     autoExtendAsks.set(session.id, next.extendAsks);
     autoTurns.set(session.id, n);
@@ -788,6 +793,7 @@ export function registerChat(d: Deps): ChatControl {
     saveSession(sess);
     autoTurns.delete(sess.id);
     autoExtendAsks.delete(sess.id);
+    autoIdle.delete(sess.id);
     if (sess.auto) {
       for (const w of [...pending.values()]) if (w.approval.sessionId === sess.id) w.resolve(true);
       if (!l) void continueAuto(project(sess.projectId), sess);
@@ -828,6 +834,7 @@ export function registerChat(d: Deps): ChatControl {
     if (sessionId) {
       autoTurns.delete(sessionId);
       autoExtendAsks.delete(sessionId);
+      autoIdle.delete(sessionId);
       autoFailures.delete(sessionId);
     }
     const l = sessionId ? live.get(sessionId) : undefined;

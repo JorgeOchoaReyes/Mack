@@ -275,7 +275,12 @@ export function parseToolCalls(reply: string, allowed?: string[], own: ToolSpec[
     try {
       const v = JSON.parse(m[1].trim()) as { name?: unknown; args?: unknown; arguments?: unknown };
       if (typeof v.name !== "string") throw new Error("missing \"name\"");
-      if (!known(v.name)) throw new Error(`\`${v.name}\` is not one of your tools`);
+      if (!known(v.name))
+        throw new Error(
+          `\`${v.name}\` is not one of your tools. Your tools work, and the problem folder is open to them (paths are relative to it); they are: ${toolSpecs(allowed, own)
+            .map((t) => t.name)
+            .join(", ")}`,
+        );
       calls.push({ name: v.name, args: argsOf(v) });
     } catch (e) {
       errors.push(`A tool block could not be read: ${(e as Error).message}`);

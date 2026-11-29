@@ -8,6 +8,22 @@
 
 import type { Plan } from "./plan";
 
+/** Turns in a row that made no tool call, after which Autopilot stops instead of paying for more of them. */
+export const MAX_IDLE_TURNS = 2;
+
+export const IDLE_TURN =
+  'Your last turn made no tool call, so nothing was done. Your tools are the ones listed in your instructions and they work: the problem folder is open to them, with paths relative to it. If you are unsure what is there, call `list_files` with {"path": "."}. Do not ask for file access or other tools; take the next step with a tool call now.';
+
+/** Whether the last turn was one Autopilot started and it made no tool call (a person's own turn never counts). */
+export function idleAutopilotTurn(messages: { role: string; source?: string }[]): boolean {
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (m.role === "tool") return false;
+    if (m.role === "user" && (m.source === undefined || m.source === "auto" || m.source === "person")) return m.source === "auto";
+  }
+  return false;
+}
+
 /** Turns in a row Autopilot asks for new steps on a finished plan before it stops. */
 export const MAX_EXTEND_ASKS = 2;
 
@@ -36,10 +52,13 @@ export type AutoNext = { stop: string } | { message: string; extendAsks: number 
 
 /**
  * The message that starts Autopilot's next turn, or why it stops. `extendAsks` counts the turns in a row it has
- * asked for new steps on a finished plan.
+ * asked for new steps on a finished plan; `idle`, the turns in a row that made no tool call.
  */
-export function autopilotNext(o: { plan: Plan; failed: boolean; extendAsks: number; lastReply?: string }): AutoNext {
+export function autopilotNext(o: { plan: Plan; failed: boolean; extendAsks: number; lastReply?: string; idle?: number }): AutoNext {
   if (o.failed) return { message: FAILED_TURN, extendAsks: o.extendAsks };
+  // Turns that only talk (claiming no access, or describing work) cost money and do nothing: correct once, then stop.
+  if ((o.idle ?? 0) >= MAX_IDLE_TURNS) return { stop: `the assistant made no tool call in ${MAX_IDLE_TURNS} turns in a row` };
+  if ((o.idle ?? 0) > 0 && o.extendAsks === 0) return { message: IDLE_TURN, extendAsks: 0 };
   const open = o.plan.steps.filter((x) => x.status === "todo" || x.status === "doing");
   if (!o.plan.steps.length) return { message: MAKE_PLAN, extendAsks: 0 };
   if (open.length) return { message: `Continue with the plan: take the next open step (${open[0].id}: ${open[0].title}), or the most useful one, with your tools in this turn, and report briefly.`, extendAsks: 0 };
