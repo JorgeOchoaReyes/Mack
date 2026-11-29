@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, readdirSync, readFileSync, statSync, writeFileSy
 import { dirname, join } from "node:path";
 import { BENCH_SHARE_DIR } from "../core/bench/bench";
 import { buildSite, withAttempts, type SharedResearch, type SharedRun } from "../core/bench/site";
+import { readTrace } from "../core/research-traces";
 import { emptyProgress, NOTEBOOK, RESEARCH_DIR, type ResearchProblem, type ResearchProgress } from "../core/research-store";
 
 const out = process.argv[2] ?? "_site";
@@ -41,7 +42,21 @@ if (existsSync(RESEARCH_DIR)) {
       const goalFile = join(dir, "Goal.lean");
       const planFile = join(dir, NOTEBOOK, ".mack", "plan.json");
       const plan = existsSync(planFile) ? (JSON.parse(readFileSync(planFile, "utf8")) as SharedResearch["plan"]) : undefined;
-      research.push({ problem: { ...problem, slug }, ...(existsSync(goalFile) ? { goal: readFileSync(goalFile, "utf8") } : {}), progress, ...(proof ? { proof } : {}), ...(plan ? { plan } : {}) });
+      // Each session's kept trace, and the assistant's conversation (its session file, or the chat a person shared).
+      const traces: NonNullable<SharedResearch["traces"]> = {};
+      for (const sess of progress.sessions) if (sess.trace && existsSync(join(dir, sess.trace))) traces[sess.id] = readTrace(join(dir, sess.trace));
+      const sessionFile = join(dir, NOTEBOOK, ".mack", "session.json");
+      const chatFile = join(dir, NOTEBOOK, "CHAT.md");
+      const conversation = existsSync(sessionFile) ? (JSON.parse(readFileSync(sessionFile, "utf8")) as { messages?: SharedResearch["conversation"] }).messages : undefined;
+      research.push({
+        problem: { ...problem, slug },
+        ...(existsSync(goalFile) ? { goal: readFileSync(goalFile, "utf8") } : {}),
+        progress,
+        ...(proof ? { proof } : {}),
+        ...(plan ? { plan } : {}),
+        ...(Object.keys(traces).length ? { traces } : {}),
+        ...(conversation?.length ? { conversation } : existsSync(chatFile) ? { chat: readFileSync(chatFile, "utf8") } : {}),
+      });
     } catch (e) {
       console.warn(`skipping ${dir}: ${(e as Error).message}`);
     }

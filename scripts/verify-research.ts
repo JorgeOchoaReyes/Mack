@@ -16,6 +16,7 @@ import { describeRejection, pristineType, verifyText } from "../core/lean/verify
 import { axiomsProbe, lemmaFileProblem, lemmasFile, NOTEBOOK, RESEARCH_DIR, RESEARCH_FILES, type ResearchProblem, type ResearchProgress } from "../core/research-store";
 import { readPlan } from "../core/chat/plan";
 import { confine } from "../core/chat/tools";
+import { TRACES, tracesProblem } from "../core/research-traces";
 
 const [workspace, ...given] = process.argv.slice(2);
 if (!workspace) {
@@ -40,6 +41,11 @@ async function check(dir: string): Promise<string | null> {
     return "";
   }
   // A problem given in words has a notebook and may have no Goal.lean; one given in Lean has a goal.
+  const traces = join(dir, TRACES);
+  if (existsSync(traces)) {
+    const why = tracesProblem(dir, readdirSync(traces), (n) => statSync(join(traces, n)).size);
+    if (why) return why;
+  }
   if (!existsSync(join(dir, "Goal.lean"))) return existsSync(notebook) ? checkNotebook(notebook) : "missing Goal.lean (or a notebook, for a problem given in words)";
   const goal = readFileSync(join(dir, "Goal.lean"), "utf8");
   if (!/\bsorry\b/.test(goal)) return "Goal.lean must state the theorem proved by `sorry`";

@@ -5,7 +5,7 @@ name: Benchmark site
 on:
   push:
     branches: [main]
-    paths: ["benchmarks/runs/**", "research/**", "core/research-store.ts", "core/bench/**", "scripts/build-bench-site.ts", ".github/workflows/benchmarks-site.yml"]
+    paths: ["benchmarks/runs/**", "research/**", "core/research-store.ts", "core/research-traces.ts", "core/bench/**", "scripts/build-bench-site.ts", ".github/workflows/benchmarks-site.yml"]
   workflow_dispatch:
 permissions:
   contents: read

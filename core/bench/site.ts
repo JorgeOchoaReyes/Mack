@@ -6,6 +6,8 @@
 // Pure functions of the runs, so the page is the same wherever it is built.
 
 import { researchStatus, type ResearchProblem, type ResearchProgress } from "../research-store";
+import type { TraceAttempt } from "../research-traces";
+import { maskSecrets } from "../secrets";
 import type { Plan } from "../chat/plan";
 import { tooManyModelErrors, attemptKinds, BENCH_BASICS, BENCH_SETS, problemInWords, problemOrigin, protocolLabel, protocolOf, LOG_LIMITS, WITHIN, harnessLabel, METHOD_LABELS, MODEL_ERROR_LIMIT, modelCalls, servedOthers, thinkingReturned, FAILURES, failureBreakdown, publishedScore, RECENT_SET, RECENT_YEARS, runMetrics, solvedWithin, summarize, timelineOf, topErrors, tracesUrl, type AttemptLog, type BenchResult, type BenchRun } from "./bench";
 
@@ -1054,6 +1056,11 @@ export type SharedResearch = {
   proof?: string;
   /** The research assistant's plan (notebook/.mack/plan.json), for a problem given in words: its Proved list is what Lean accepted. */
   plan?: Pick<Plan, "goal" | "outlook" | "steps" | "proved">;
+  /** Each session's kept trace (traces/<id>.jsonl.gz), by session id. */
+  traces?: Record<string, TraceAttempt[]>;
+  /** The assistant's conversation: notebook/.mack/session.json's messages, or notebook/CHAT.md as it was shared. */
+  conversation?: { role: string; content?: string; source?: string; results?: { name: string; ok: boolean; output: string }[] }[];
+  chat?: string;
 };
 const provedCount = (r: SharedResearch) => r.plan?.proved?.length ?? 0;
 
@@ -1083,6 +1090,55 @@ export function researchPage(items: SharedResearch[], repo: string): string {
   );
 }
 
+/** One session's trace: every attempt with its thinking (cut as on run pages), reply and Lean, and a link to the full file. */
+export function researchTracePage(item: SharedResearch, id: string, attempts: TraceAttempt[], repo: string): string {
+  const { problem } = item;
+  const session = item.progress.sessions.find((x) => x.id === id);
+  const cut = (t: string | undefined, n: number) => (t && t.length > n ? `${t.slice(0, n)}\n… (${(t.length - n).toLocaleString("en-US")} more characters in the full trace)` : (t ?? ""));
+  const rows = attempts
+    .map((x, i) => {
+      const ok = /solved|accepted|verified/i.test(x.outcome ?? "");
+      return `<details${i < 2 ? " open" : ""}><summary><b>#${x.n ?? i + 1}</b> <code>${esc(x.problem ?? "")}</code> <span class="pill ${ok ? "ok" : ""}">${esc(x.outcome ?? "?")}</span> <span class="muted small">${esc(x.kind ?? "")}${x.model ? ` · ${esc(x.model)}` : ""}${x.tokens ? ` · ${x.tokens.toLocaleString("en-US")} tokens` : ""}${x.ms ? ` · ${Math.round(x.ms / 1000)} s` : ""}</span></summary>
+${x.thinking ? `<p class="small muted">Thinking</p><pre>${esc(cut(x.thinking, LOG_LIMITS.thinking))}</pre>` : ""}${x.reply ? `<p class="small muted">Reply</p><pre>${esc(cut(x.reply, LOG_LIMITS.prose * 2))}</pre>` : ""}${x.candidate ? `<p class="small muted">Lean sent to the verifier</p><pre class="code">${esc(cut(x.candidate, LOG_LIMITS.candidate))}</pre>` : ""}${x.lean ? `<p class="small muted">Lean's verdict</p><pre>${esc(cut(x.lean, LOG_LIMITS.detail))}</pre>` : ""}</details>`;
+    })
+    .join("\n");
+  const file = session?.trace ?? `traces/${id}.jsonl.gz`;
+  return page(
+    `${problem.title}: session ${id} trace · Mack benchmark`,
+    `<p class="crumbs"><a href="../../research.html">Research</a> / <a href="../${esc(problem.slug)}.html">${esc(problem.title)}</a> / session ${esc(id)}</p>
+<section class="hero compact" style="padding:14px 0 4px"><h1 style="font-size:26px">Session ${esc(id)}: every attempt</h1>
+<p class="muted">${session ? `${esc(session.method)} with ${esc(session.model)} · ${session.attempts} attempts · ${Math.round(session.ms / 60000)} min · ${usd(session.usd)} · ${esc(session.outcome)}` : ""}</p>
+<p class="note">Long thinking is cut here. The whole trace, one JSON line per attempt: <a href="${esc(repo)}/raw/main/research/${esc(problem.slug)}/${esc(file)}">${esc(file)}</a> (gzip).</p></section>
+<section class="reveal">${rows || '<p class="muted">The trace is empty.</p>'}</section>`,
+    "../../",
+    repo,
+  );
+}
+
+/** The research assistant's conversation, message by message, with its tool calls folded. */
+export function researchChatPage(item: SharedResearch, repo: string): string {
+  const { problem } = item;
+  const who = (m: { role: string; source?: string }) => (m.role === "assistant" ? "Assistant" : m.source === "auto" ? "Autopilot" : m.source === "mack" || m.source === "reminder" ? "Mack" : "Person");
+  const body = item.conversation?.length
+    ? item.conversation
+        .map((m) =>
+          m.role === "tool"
+            ? (m.results ?? []).map((r) => `<details class="small"><summary><code>${esc(r.name)}</code> <span class="${r.ok ? "ok" : "bad"}">${r.ok ? "ok" : "failed"}</span></summary><pre>${esc(maskSecrets(r.output.slice(0, LOG_LIMITS.detail * 2)))}</pre></details>`).join("\n")
+            : `<div class="card" style="margin:10px 0"><p class="small muted"><b>${who(m)}</b></p><pre style="white-space:pre-wrap">${esc(maskSecrets((m.content ?? "").slice(0, 20_000)))}</pre></div>`,
+        )
+        .join("\n")
+    : `<pre style="white-space:pre-wrap">${esc(maskSecrets(item.chat ?? ""))}</pre>`;
+  return page(
+    `${problem.title}: conversation · Mack benchmark`,
+    `<p class="crumbs"><a href="../../research.html">Research</a> / <a href="../${esc(problem.slug)}.html">${esc(problem.title)}</a> / conversation</p>
+<section class="hero compact" style="padding:14px 0 4px"><h1 style="font-size:26px">The assistant's conversation</h1>
+<p class="note">As kept in <a href="${esc(repo)}/tree/main/research/${esc(problem.slug)}/notebook">the notebook</a>, keys masked. What it says was proved counts only where the Proved list says Lean checked it.</p></section>
+<section class="reveal">${body}</section>`,
+    "../../",
+    repo,
+  );
+}
+
 /** One research problem: the goal in words and in Lean, every verified lemma, and every session. */
 export function researchProblemPage(item: SharedResearch, repo: string): string {
   const { problem, goal, progress, proof, plan } = item;
@@ -1101,7 +1157,7 @@ export function researchProblemPage(item: SharedResearch, repo: string): string 
     .join("\n");
   const sessions = [...progress.sessions]
     .reverse()
-    .map((s) => `<tr><td>${esc(s.at.slice(0, 16).replace("T", " "))}</td><td>${esc(s.method)}</td><td>${esc(s.model)}${s.effort ? ` <span class="muted">${esc(s.effort)}</span>` : ""}</td><td>${s.attempts}${s.modelErrors ? ` <span class="bad">(${s.modelErrors} failed calls)</span>` : ""}</td><td>${Math.round(s.ms / 60000)} min</td><td>${usd(s.usd)}</td><td>${s.newLemmas.length}</td><td class="wrap">${esc(s.outcome)}${s.url ? ` · <a href="${esc(s.url)}">run</a>` : ""}</td></tr>`)
+    .map((s) => `<tr><td>${esc(s.at.slice(0, 16).replace("T", " "))}</td><td>${esc(s.method)}</td><td>${esc(s.model)}${s.effort ? ` <span class="muted">${esc(s.effort)}</span>` : ""}</td><td>${s.attempts}${s.modelErrors ? ` <span class="bad">(${s.modelErrors} failed calls)</span>` : ""}</td><td>${Math.round(s.ms / 60000)} min</td><td>${usd(s.usd)}</td><td>${s.newLemmas.length}</td><td class="wrap">${esc(s.outcome)}${s.url ? ` · <a href="${esc(s.url)}">run</a>` : ""}${item.traces?.[s.id] ? ` · <a href="${esc(problem.slug)}/trace-${esc(s.id)}.html">trace</a>` : ""}</td></tr>`)
     .join("\n");
   return page(
     `${problem.title}: research · Mack benchmark`,
@@ -1114,6 +1170,7 @@ ${goal ? `<section class="reveal"><h2>The goal in Lean</h2><div class="card"><pr
 ${planHtml}
 ${goal || progress.lemmas.length ? `<section class="reveal"><h2>Lemmas verified by Lean (${progress.lemmas.length})</h2>${lemmas || '<p class="muted">Nothing verified yet.</p>'}
 <p class="note">All of them together: <a href="${esc(repo)}/blob/main/research/${esc(problem.slug)}/Lemmas.lean">Lemmas.lean</a>, re-checked by CI before every merge.</p></section>` : ""}
+${item.conversation?.length || item.chat ? `<section class="reveal"><h2>The conversation</h2><p><a href="${esc(problem.slug)}/chat.html">Read the assistant's whole conversation</a>: every message, and every tool call with its result.</p></section>` : ""}
 <section class="reveal"><h2>Sessions</h2><div class="scroll"><table><thead><tr><th>Started</th><th>Method</th><th>Model</th><th>Attempts</th><th>Time</th><th>Cost</th><th>New lemmas</th><th>Outcome</th></tr></thead><tbody>${sessions || '<tr><td colspan="8" class="muted">No sessions yet.</td></tr>'}</tbody></table></div></section>`,
     "../",
     repo,
@@ -1123,6 +1180,10 @@ ${goal || progress.lemmas.length ? `<section class="reveal"><h2>Lemmas verified 
 export function buildSite(runs: SharedRun[], repo: string, research: SharedResearch[] = []): Record<string, string> {
   const files: Record<string, string> = { "index.html": indexPage(runs, repo), "methodology.html": methodologyPage(repo), "research.html": researchPage(research, repo) };
   for (const r of research) files[`research/${r.problem.slug}.html`] = researchProblemPage(r, repo);
+  for (const r of research) {
+    for (const [id, attempts] of Object.entries(r.traces ?? {})) files[`research/${r.problem.slug}/trace-${id}.html`] = researchTracePage(r, id, attempts, repo);
+    if (r.conversation?.length || r.chat) files[`research/${r.problem.slug}/chat.html`] = researchChatPage(r, repo);
+  }
   for (const slug of new Set(runs.map((r) => modelSlug(r)))) files[`models/${slug}.html`] = modelPage(slug, runs, repo);
   for (const r of runs) {
     files[`runs/${r.folder}.html`] = runPage(r, repo);

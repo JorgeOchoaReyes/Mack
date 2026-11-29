@@ -12,14 +12,15 @@
 //                    words: its notes, Lean files and plan (notebook/.mack/plan.json),
 //                    whose Proved list is what a Lean verifier accepted; CI verifies each
 //                    statement and proof pair again
+//     traces/        each session's full trace, <session>.jsonl.gz (core/research-traces.ts)
 //
 // Only what Lean accepts counts as progress; a session's plans and failed
-// attempts are in its traces, not here.
+// attempts are in its traces, which the site shows but nothing builds on.
 
 import { extractStatement, forbiddenToken, theoremName } from "./lean/rules";
 
 export const RESEARCH_DIR = "research";
-export const RESEARCH_FILES = ["problem.json", "Goal.lean", "progress.json", "Lemmas.lean", "Proof.lean", "notebook"] as const;
+export const RESEARCH_FILES = ["problem.json", "Goal.lean", "progress.json", "Lemmas.lean", "Proof.lean", "notebook", "traces"] as const;
 /** The research assistant's folder inside a problem folder (a words-mode session). */
 export const NOTEBOOK = "notebook";
 
@@ -53,6 +54,8 @@ export type ResearchSession = {
   newLemmas: string[];
   message?: string;
   url?: string;
+  /** The session's full trace, relative to the problem folder (traces/<id>.jsonl.gz). */
+  trace?: string;
 };
 
 export type ResearchProgress = { lemmas: ResearchLemma[]; sessions: ResearchSession[] };

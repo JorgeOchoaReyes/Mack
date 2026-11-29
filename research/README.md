@@ -47,6 +47,15 @@ repository (from a fork for anyone but its owner):
   that repository. The research page lists the problem and links there; Mack's CI checks
   nothing of it, and says so.
 
+## Traces
+
+Every session keeps its full trace in the problem folder, `traces/<session>.jsonl.gz`: one JSON
+line per attempt, with the whole thinking, the reply, the Lean sent and Lean's verdict (keys
+masked; read it with `zcat`). A trace over 20 MB compressed keeps every attempt with its thinking
+cut. The site shows each one as a page, linked from the session's row, and the assistant's
+conversation (`notebook/.mack/session.json`, or a shared chat) as another. Traces are a record:
+nothing builds on them, and only what Lean verified counts.
+
 ## How a goal session works
 
 1. It starts from every lemma earlier sessions verified: each one is offered to every attempt.

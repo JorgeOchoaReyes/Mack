@@ -35,6 +35,7 @@ import { DEFAULT_LIMITS } from "../core/search/tree";
 import { DEFAULT_ULTRAMATH } from "../core/ultramath/swarm";
 import type { BenchRun } from "../core/bench/bench";
 import { emptyProgress, NOTEBOOK, RESEARCH_DIR, type ResearchProblem, type ResearchProgress, type ResearchSession } from "../core/research-store";
+import { keepTrace } from "../core/research-traces";
 import { benchOne } from "../electron/bench-run";
 import type { Settings } from "../electron/main";
 import { cloudHost, keyOf } from "./cloud-host";
@@ -299,6 +300,9 @@ async function main(): Promise<void> {
     message: `${turns} turn(s); stopped because ${reason}`,
     ...(a["run-url"] ? { url: a["run-url"] } : {}),
   };
+  // The proof runs' attempts; the conversation itself is kept as notebook/.mack/session.json.
+  const trace = keepTrace(dir, sessionId, join(scratchRoot, "traces.jsonl"));
+  if (trace) record.trace = trace;
   progress.sessions.push(record);
   writeFileSync(progressFile, `${JSON.stringify(progress, null, 2)}\n`);
   saveSession();

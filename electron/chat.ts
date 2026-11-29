@@ -1016,7 +1016,8 @@ export function registerChat(d: Deps): ChatControl {
     }
     const folder = notebookText(await projectFiles(p.folder));
     const chat = sess ? chatMarkdown(sess) : undefined;
-    const r = await openCommunityPr(token, target, slug, (free, login) => copyDraft({ slug: free, title: p.name, plan, folder, chat, contributor: login }), "research-share");
+    const session = sess ? JSON.stringify({ ...sess, id: "shared", auto: false }) : undefined;
+    const r = await openCommunityPr(token, target, slug, (free, login) => copyDraft({ slug: free, title: p.name, plan, folder, chat, session, contributor: login }), "research-share");
     return { url: r.url, slug: r.slug };
   });
 

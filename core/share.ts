@@ -25,6 +25,14 @@ export function notebookText(files: { path: string; content: Buffer }[]): Record
   return out;
 }
 
+/** Every string inside a JSON value masked for secrets, so the result is still valid JSON. */
+export function maskStrings(x: unknown): unknown {
+  if (typeof x === "string") return maskSecrets(x);
+  if (Array.isArray(x)) return x.map(maskStrings);
+  if (x && typeof x === "object") return Object.fromEntries(Object.entries(x).map(([k, v]) => [k, maskStrings(v)]));
+  return x;
+}
+
 export type ShareDraft = { files: Record<string, string>; title: string; body: string };
 
 /** The problem as research/<slug>/problem.json holds it. */
@@ -34,10 +42,12 @@ export function shareProblem(o: { slug: string; title: string; plan: Plan; link?
 }
 
 /** Everything a "copy" pull request adds under research/<slug>/: the problem, the folder as its notebook, and the chat. */
-export function copyDraft(o: { slug: string; title: string; plan: Plan; folder: Record<string, string>; chat?: string; contributor: string }): ShareDraft {
+export function copyDraft(o: { slug: string; title: string; plan: Plan; folder: Record<string, string>; chat?: string; session?: string; contributor: string }): ShareDraft {
   const files: Record<string, string> = { "problem.json": `${JSON.stringify(shareProblem(o), null, 2)}\n` };
   for (const [path, text] of Object.entries(o.folder)) files[`notebook/${path}`] = text;
   if (o.chat) files["notebook/CHAT.md"] = maskSecrets(o.chat);
+  // The conversation as data too: the site renders it, and Bring results back opens it as a chat.
+  if (o.session) files["notebook/.mack/session.json"] = JSON.stringify(maskStrings(JSON.parse(o.session)));
   const proved = o.plan.proved ?? [];
   return {
     files,
@@ -51,7 +61,7 @@ export function copyDraft(o: { slug: string; title: string; plan: Plan; folder: 
         ? `Proved, as Lean decided (CI checks each one again with the strict verifier before this can be merged):\n${proved.map((p) => `- \`${p.theorem ?? p.file}\`${p.summary ? `: ${p.summary}` : ""}`).join("\n")}`
         : "Nothing on the Proved list yet: this shares notes, statements and the plan.",
       "",
-      `It adds \`research/${o.slug}/\`: the problem folder as \`notebook/\`${o.chat ? ", and the conversation as `notebook/CHAT.md` (secrets masked)" : ""}.`,
+      `It adds \`research/${o.slug}/\`: the problem folder as \`notebook/\`${o.chat ? ", and the conversation as `notebook/CHAT.md` and `notebook/.mack/session.json` (secrets masked)" : ""}. The research page shows the conversation.`,
     ].join("\n"),
   };
 }
