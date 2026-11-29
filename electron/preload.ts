@@ -83,7 +83,7 @@ const api = {
   githubUse: (login: string) => ipcRenderer.invoke("github:use", login),
   githubRemove: (login: string) => ipcRenderer.invoke("github:remove", login),
   openPr: (projectId: string, sessionId: string | null, title: string) => ipcRenderer.invoke("github:pr", projectId, sessionId, title),
-  researchShare: (projectId: string, sessionId: string | null, where: "copy" | "link", title: string) => ipcRenderer.invoke("research:share", projectId, sessionId, where, title),
+  researchShare: (projectId: string, sessionId: string | null, where: "copy" | "link", title: string, withPaper = false) => ipcRenderer.invoke("research:share", projectId, sessionId, where, title, withPaper),
   clearPlan: (projectId: string) => ipcRenderer.invoke("plan:clear", projectId),
   checkTools: () => ipcRenderer.invoke("chat:checkTools"),
   writePaper: (projectId: string) => ipcRenderer.invoke("paper:write", projectId),

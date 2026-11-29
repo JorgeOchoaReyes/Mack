@@ -252,6 +252,18 @@ npm run dist        # Windows: release/Mack-Setup-<version>.exe
 npm run dist:linux  # Linux:   release/Mack-<version>.AppImage
 ```
 
+To work on the code without everyone's research, proofs and benchmark runs (the
+community's folders only grow), clone only what the app needs; git fetches
+nothing else:
+
+```bash
+git clone --filter=blob:none --sparse https://github.com/JorgeOchoaReyes/Mack.git
+cd Mack
+git sparse-checkout set --no-cone '/*' '!/research/' '!/community/proofs/' '!/benchmarks/runs/'
+```
+
+`git sparse-checkout disable` brings them back at any time.
+
 ## Development
 
 ```bash
@@ -283,6 +295,13 @@ Three kinds of contribution need no code:
   `Proof.lean` in `community/proofs/<name>/` (see
   [community/README.md](community/README.md)). CI merges it only when the
   strict verifier accepts it.
+- **Share your work on a problem.** In a chat, the pull request button (or
+  `/pr`) opens a pull request that adds the problem, its Lean files, the chat
+  and a paper of what Lean verified to `research/<problem>/`, under your
+  GitHub account, or links to your own repository instead. CI checks every
+  result Lean is said to have proved before it is merged, and the
+  [site](https://jorgeochoareyes.github.io/Mack/research.html) shows each
+  problem with its contributor. Nobody has to clone it to read it.
 - **Report where Mack loses.** Open an issue with a run's report, or use the
   Feedback screen in the app.
 

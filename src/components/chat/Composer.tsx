@@ -4,7 +4,7 @@
 // (`/skill …`, which Mack runs before the model's first step) or act in the
 // window (`/new`, `/memory`, …); the menu says which.
 
-import { ArrowUp, Brain, ChevronDown, Lightbulb, Paperclip, Rocket, Slash, Square, X, Zap } from "lucide-react";
+import { ArrowUp, Brain, ChevronDown, FileText, GitPullRequest, Lightbulb, Paperclip, Rocket, Slash, Square, X, Zap } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
 import type { ReasoningEffort } from "../../api";
 
@@ -42,6 +42,10 @@ type Props = {
   auto: boolean;
   onAuto: (on: boolean) => void;
   spend?: string;
+  /** Opens the pull request panel (own repository or the Mack one). */
+  onPullRequest?: () => void;
+  /** Writes the paper of what Lean verified (/paper). */
+  onPaper?: () => void;
 };
 
 export function Composer(p: Props) {
@@ -153,6 +157,16 @@ export function Composer(p: Props) {
           <button type="button" className="composer-tool" title="Commands" disabled={p.disabled} onClick={() => (p.onChange("/"), setDismissed(""), box.current?.focus())}>
             <Slash size={14} />
           </button>
+          {p.onPullRequest && (
+            <button type="button" className="composer-tool" title="Pull request: send this chat's work to your own repository, or share it on the Mack repository" disabled={p.disabled} onClick={p.onPullRequest}>
+              <GitPullRequest size={15} />
+            </button>
+          )}
+          {p.onPaper && (
+            <button type="button" className="composer-tool" title="Paper: write a LaTeX paper (and PDF) of everything Lean verified in this problem" disabled={p.disabled} onClick={p.onPaper}>
+              <FileText size={15} />
+            </button>
+          )}
           <div className="effort">
             <button type="button" className="composer-tool wide" title="How deeply the model thinks in this chat" onClick={() => setEffortOpen(!effortOpen)}>
               <Brain size={14} /> {p.effort} <ChevronDown size={12} />

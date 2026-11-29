@@ -85,6 +85,8 @@ export function ChatPage({ project, hasProjects, onCreateProject, incomingDraft,
   const [busy, setBusy] = useState(false);
   const [streaming, setStreaming] = useState("");
   const [status, setStatus] = useState("");
+  /** Bumped by /paper: the plan panel writes the paper and shows its progress. */
+  const [paperRequest, setPaperRequest] = useState(0);
   const [error, setError] = useState("");
   const [suggestion, setSuggestion] = useState<string | null>(null);
   const [approvals, setApprovals] = useState<PendingApproval[]>([]);
@@ -335,6 +337,15 @@ I am new to this. Explain the problem in plain words, tell me honestly how hard 
     { name: "/remind", hint: "Have the assistant come back to something later", group: "Start", insert: "In 30 minutes, remind yourself to " },
     { name: "/new", hint: "Start a new chat", group: "Chat", run: () => void openSession(null) },
     { name: "/export", hint: "Save this chat as Markdown, secrets masked", group: "Chat", run: () => session && void api.exportSession(projectId, session.id) },
+    {
+      name: "/paper",
+      hint: "Write a LaTeX paper (and PDF) of everything Lean verified in this problem",
+      group: "Chat",
+      run: () => {
+        setPlanOpen(true);
+        setPaperRequest(Date.now());
+      },
+    },
     { name: "/memory", hint: "What Mack remembers about this problem", group: "Panels", run: () => setPanel("memory") },
     { name: "/review", hint: "Uncommitted changes; open a pull request", group: "Panels", run: () => setPanel("review") },
     { name: "/pr", hint: "Open a pull request with this chat's work: in your repository or the Mack one", group: "Panels", run: () => setPanel("review") },
@@ -634,10 +645,19 @@ I am new to this. Explain the problem in plain words, tell me honestly how hard 
               }
             } else setNewChatAuto(on);
           }}
+          onPullRequest={projectId ? () => setPanel("review") : undefined}
+          onPaper={
+            projectId
+              ? () => {
+                  setPlanOpen(true);
+                  setPaperRequest(Date.now());
+                }
+              : undefined
+          }
         />
       </section>
       {planOpen && <Resizer width={planShown} onWidth={setPlanWidth} side="right" defaultWidth={320} label="Resize the plan" />}
-      {planOpen && <PlanView projectId={projectId} onAsk={(q) => void sendMessage(false, q)} onClose={() => setPlanOpen(false)} onOpenInProve={onOpenInProve} onOpenRun={onOpenRun} onShowMe={setShowMe} savedKey={savedKey} onOpenWalkthroughs={onOpenWalkthroughs} />}
+      {planOpen && <PlanView projectId={projectId} onAsk={(q) => void sendMessage(false, q)} onClose={() => setPlanOpen(false)} onOpenInProve={onOpenInProve} onOpenRun={onOpenRun} onShowMe={setShowMe} savedKey={savedKey} onOpenWalkthroughs={onOpenWalkthroughs} paperRequest={paperRequest} onPaperStarted={() => setPaperRequest(0)} />}
       {showMe && projectId && <ShowMe key={`${showMe.file}|${showMe.id ?? ""}`} projectId={projectId} file={showMe.file} savedId={showMe.id} onClose={() => (setShowMeState(null), setSavedKey((k) => k + 1))} onAsk={setDraft} />}
     </div>
   );
@@ -1110,6 +1130,7 @@ function CloudPanel({ projectId, sessionId, onClose, onPulled }: { projectId: st
  */
 function ShareToMack({ projectId, sessionId, chatTitle }: { projectId: string; sessionId: string | null; chatTitle: string }) {
   const [where, setWhere] = useState<"copy" | "link">("copy");
+  const [withPaper, setWithPaper] = useState(true);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [done, setDone] = useState<Awaited<ReturnType<typeof api.researchShare>> | null>(null);
@@ -1128,10 +1149,14 @@ function ShareToMack({ projectId, sessionId, chatTitle }: { projectId: string; s
         <input type="radio" checked={where === "link"} onChange={() => setWhere("link")} />
         Keep it in my repository: Mack only links to it (new changes are sent there first)
       </label>
+      <label className="row gap-sm small" title="Writes the LaTeX paper (and PDF, when LaTeX is installed) of what Lean verified into paper/ first, so it goes along: into Mack, or to your repository">
+        <input type="checkbox" checked={withPaper} onChange={(e) => setWithPaper(e.target.checked)} />
+        Write the paper of what Lean verified first, and include it
+      </label>
       {error && <div className="notice notice-bad">{error}</div>}
       {done && (
         <div className="notice notice-ok">
-          Pull request opened on the Mack repository ({done.slug}).{" "}
+          Pull request opened on the Mack repository: {done.updated ? `an update of research/${done.slug}` : `research/${done.slug}`}.{" "}
           <button className="link" onClick={() => void api.openExternal(done.url)}>
             Review it on GitHub <ExternalLink size={12} />
           </button>
@@ -1143,6 +1168,7 @@ function ShareToMack({ projectId, sessionId, chatTitle }: { projectId: string; s
               </button>
             </>
           )}
+          {done.paper && <div className="small">Included: {done.paper}.</div>}
           {done.private && <div className="small">{done.repo} is private: only you can open the link until you make it public on GitHub.</div>}
         </div>
       )}
@@ -1154,7 +1180,7 @@ function ShareToMack({ projectId, sessionId, chatTitle }: { projectId: string; s
           setError("");
           setBusy(true);
           try {
-            setDone(await api.researchShare(projectId, sessionId, where, chatTitle));
+            setDone(await api.researchShare(projectId, sessionId, where, chatTitle, withPaper));
           } catch (err) {
             setError(errorText(err));
           } finally {
@@ -1162,7 +1188,7 @@ function ShareToMack({ projectId, sessionId, chatTitle }: { projectId: string; s
           }
         }}
       >
-        Open pull request on Mack
+        {busy && withPaper ? "Writing the paper, then opening the pull request…" : "Open pull request on Mack"}
       </Button>
     </div>
   );
@@ -1185,7 +1211,7 @@ function ReviewPanel({ projectId, sessionId, chatTitle, onClose }: { projectId: 
     <div className="chat-panel">
       <div className="row gap-sm">
         <GitCompare size={16} />
-        <b>Review: uncommitted changes</b>
+        <b>Pull request</b>
         <button className="link small" onClick={load}>
           Refresh
         </button>
@@ -1193,7 +1219,7 @@ function ReviewPanel({ projectId, sessionId, chatTitle, onClose }: { projectId: 
           <X size={15} />
         </button>
       </div>
-      <p className="muted small">What changed in the project's repository since its last commit, whoever made it. Nothing is written until you open a pull request.</p>
+      <p className="muted small">Send this chat's work to your own repository (the changes below), or share it on the Mack repository. Nothing is sent until you click.</p>
       <ShareToMack projectId={projectId} sessionId={sessionId} chatTitle={chatTitle} />
       {error && <div className="notice notice-bad">{error}</div>}
       {pr && (

@@ -157,9 +157,15 @@ export async function openCommunityPr(
   token: string,
   target: { owner: string; repo: string; dir: string },
   baseSlug: string,
-  make: (slug: string, login: string) => { files: Record<string, string>; title: string; body: string },
+  make: (slug: string, login: string, updating: boolean) => { files: Record<string, string | Buffer>; title: string; body: string },
   branchPrefix = "community",
-): Promise<{ url: string; slug: string }> {
+  /**
+   * Update this folder in place instead of taking a new name, when it exists and `canUpdate` allows it (given the
+   * folder's file at `ownerFile`, such as problem.json, and the account). Files under `prune/` there that the new
+   * version no longer has are removed.
+   */
+  update?: { slug: string; ownerFile: string; canUpdate: (ownerFile: string | undefined, login: string) => boolean; prune: string },
+): Promise<{ url: string; slug: string; updated: boolean }> {
   const me = await api<{ login: string }>(token, "GET", "/user");
   const upstream = await api<{ default_branch: string }>(token, "GET", `/repos/${target.owner}/${target.repo}`);
   const base = upstream.default_branch || "main";
@@ -189,14 +195,35 @@ export async function openCommunityPr(
     if (!(e instanceof GitHubError) || e.status !== 404) throw e;
   }
   let slug = baseSlug;
-  for (let i = 2; taken.has(slug); i++) slug = `${baseSlug}-${i}`;
-  const o = make(slug, me.login);
+  let updating = false;
+  if (update && taken.has(update.slug)) {
+    let owner: string | undefined;
+    try {
+      const f = await api<{ content: string }>(token, "GET", `/repos/${target.owner}/${target.repo}/contents/${target.dir}/${update.slug}/${update.ownerFile}?ref=${base}`);
+      owner = Buffer.from(f.content, "base64").toString("utf8");
+    } catch (e) {
+      if (!(e instanceof GitHubError) || e.status !== 404) throw e;
+    }
+    if (update.canUpdate(owner, me.login)) {
+      slug = update.slug;
+      updating = true;
+    }
+  }
+  if (!updating) for (let i = 2; taken.has(slug); i++) slug = `${baseSlug}-${i}`;
+  const o = make(slug, me.login, updating);
   const baseTree = (await api<{ tree: { sha: string } }>(token, "GET", `/repos/${head.owner}/${head.repo}/git/commits/${baseSha}`)).tree.sha;
   // Each file goes up as a blob of its own: a run's attempt log can be megabytes, too large to send inline in the tree.
   const entries = [];
   for (const [name, content] of Object.entries(o.files)) {
-    const blob = await api<{ sha: string }>(token, "POST", `/repos/${head.owner}/${head.repo}/git/blobs`, { content: Buffer.from(content, "utf8").toString("base64"), encoding: "base64" });
+    const blob = await api<{ sha: string }>(token, "POST", `/repos/${head.owner}/${head.repo}/git/blobs`, { content: (typeof content === "string" ? Buffer.from(content, "utf8") : content).toString("base64"), encoding: "base64" });
     entries.push({ path: `${target.dir}/${slug}/${name}`, mode: "100644", type: "blob", sha: blob.sha });
+  }
+  if (updating && update) {
+    // What the folder's pruned part holds now and the new version leaves out is removed.
+    const prefix = `${target.dir}/${slug}/${update.prune}`;
+    const now = await api<{ tree: { path: string; type: string }[] }>(token, "GET", `/repos/${target.owner}/${target.repo}/git/trees/${baseSha}?recursive=1`);
+    const kept = new Set(entries.map((e) => e.path));
+    for (const t of now.tree) if (t.type === "blob" && t.path.startsWith(prefix) && !kept.has(t.path)) entries.push({ path: t.path, mode: "100644", type: "blob", sha: null as unknown as string });
   }
   const tree = await api<{ sha: string }>(token, "POST", `/repos/${head.owner}/${head.repo}/git/trees`, { base_tree: baseTree, tree: entries });
   const commit = await api<{ sha: string }>(token, "POST", `/repos/${head.owner}/${head.repo}/git/commits`, { message: o.title, tree: tree.sha, parents: [baseSha] });
@@ -209,7 +236,7 @@ export async function openCommunityPr(
     body: o.body,
     maintainer_can_modify: true,
   });
-  return { url: pr.html_url, slug };
+  return { url: pr.html_url, slug, updated: updating };
 }
 
 /** Where a pull request stands: open, merged, or closed without merging. */

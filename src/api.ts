@@ -125,8 +125,8 @@ export const api = {
   githubRemove: (login: string) => m().githubRemove(login) as Promise<GitHubStatus>,
   openPr: (projectId: string, sessionId: string | null, title: string) => m().openPr(projectId, sessionId, title) as Promise<PullRequest>,
   /** A pull request on the Mack repo with this chat's work: copied into research/<slug>/, or a link to the person's own repository. */
-  researchShare: (projectId: string, sessionId: string | null, where: "copy" | "link", title: string) =>
-    m().researchShare(projectId, sessionId, where, title) as Promise<{ url: string; slug: string; own?: PullRequest; repo?: string; private?: boolean }>,
+  researchShare: (projectId: string, sessionId: string | null, where: "copy" | "link", title: string, withPaper = false) =>
+    m().researchShare(projectId, sessionId, where, title, withPaper) as Promise<{ url: string; slug: string; updated?: boolean; own?: PullRequest; repo?: string; private?: boolean; paper?: string }>,
   clearPlan: (projectId: string) => m().clearPlan(projectId) as Promise<Plan>,
   /** One short request: does the chosen chat model call Mack's tools through this provider? */
   checkTools: () => m().checkTools() as Promise<{ ok: boolean; message: string }>,

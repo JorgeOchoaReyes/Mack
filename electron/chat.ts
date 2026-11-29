@@ -763,7 +763,7 @@ export function registerChat(d: Deps): ChatControl {
    * A LaTeX paper of everything Lean verified in this problem, written with the chat's model: paper/<name>.tex in the
    * problem folder, and its PDF when a LaTeX engine is installed (core/paper.ts).
    */
-  ipcMain.handle("paper:write", async (_e, projectId: string) => {
+  const writePaperFor = async (projectId: string) => {
     const p = project(projectId);
     const plan = await planOf(p);
     const items: PaperItem[] = [];
@@ -800,7 +800,8 @@ export function registerChat(d: Deps): ChatControl {
     const name = `${researchSlug(p.name) || "paper"}-${date}`;
     const saved = await savePaper(p.folder, name, assemblePaper({ parts, items, problem: p.name, model, date }));
     return { ...saved, title: parts.title, results: items.length, unmentioned: unmentioned(parts.body, items), usd: meter.spent };
-  });
+  };
+  ipcMain.handle("paper:write", (_e, projectId: string) => writePaperFor(projectId));
 
   /** Open a file Mack wrote in a problem folder (the paper) with the computer's own app for it. */
   ipcMain.handle("paper:open", async (_e, projectId: string, path: string) => {
@@ -1069,8 +1070,18 @@ export function registerChat(d: Deps): ChatControl {
    * Share the chat's work as a pull request on the Mack repo. "copy" puts the folder and the chat in research/<slug>/;
    * "link" first opens a pull request on the person's own repository, then one on Mack that only links there.
    */
-  ipcMain.handle("research:share", async (_e, projectId: string, sessionId: string | null, where: "copy" | "link", title: string) => {
+  ipcMain.handle("research:share", async (_e, projectId: string, sessionId: string | null, where: "copy" | "link", title: string, withPaper = false) => {
     const p = project(projectId);
+    // The paper is written first, into the folder, so it goes wherever the work goes: copied into Mack, or sent to the person's repository.
+    let paper: string | undefined;
+    if (withPaper) {
+      try {
+        const w = await writePaperFor(projectId);
+        paper = w.pdf ? "the paper (.tex and PDF)" : "the paper (.tex; no LaTeX here for a PDF)";
+      } catch (e) {
+        paper = `no paper: ${(e as Error).message}`;
+      }
+    }
     const token = await d.githubToken();
     if (!token) throw new Error("Connect GitHub first: Settings → GitHub, or log in with the GitHub CLI (gh auth login).");
     const plan = await planOf(p);
@@ -1085,13 +1096,47 @@ export function registerChat(d: Deps): ChatControl {
       const repo = await originRepo(p.folder, token);
       if (!repo) throw new Error("This problem folder is not on GitHub yet, and has no changes to put there. Save some work in it first.");
       const mack = await openCommunityPr(token, target, slug, (free, login) => linkDraft({ slug: free, title: p.name, plan, repo: repo.repo, url: repo.repoUrl, contributor: login }), "research-link");
-      return { url: mack.url, slug: mack.slug, ...(own ? { own } : {}), repo: repo.repo, private: repo.private };
+      return { url: mack.url, slug: mack.slug, ...(own ? { own } : {}), repo: repo.repo, private: repo.private, ...(paper ? { paper } : {}) };
     }
     const folder = notebookText(await projectFiles(p.folder));
     const chat = sess ? chatMarkdown(sess) : undefined;
     const session = sess ? JSON.stringify({ ...sess, id: "shared", auto: false }) : undefined;
-    const r = await openCommunityPr(token, target, slug, (free, login) => copyDraft({ slug: free, title: p.name, plan, folder, chat, session, contributor: login }), "research-share");
-    return { url: r.url, slug: r.slug };
+    // Shared before: the same folder is updated, when it is this account's (or, naming no one, the repo owner's).
+    const shareFile = join(p.folder, ".mack", "share.json");
+    let shared: string | undefined;
+    try {
+      shared = (JSON.parse(readFileSync(shareFile, "utf8")) as { slug?: string }).slug;
+    } catch {
+      shared = undefined;
+    }
+    const update = {
+      slug: shared ?? slug,
+      ownerFile: "problem.json",
+      prune: "notebook/",
+      canUpdate: (problemJson: string | undefined, login: string) => {
+        let by: unknown;
+        try {
+          by = problemJson ? (JSON.parse(problemJson) as { by?: unknown }).by : undefined;
+        } catch {
+          return false;
+        }
+        return typeof by === "string" ? by.toLowerCase() === login.toLowerCase() : login.toLowerCase() === COMMUNITY_REPO.owner.toLowerCase();
+      },
+    };
+    const r = await openCommunityPr(
+      token,
+      target,
+      slug,
+      (free, login, updating) => {
+        const d = copyDraft({ slug: free, title: p.name, plan, folder, chat, session, contributor: login });
+        return updating ? { ...d, title: `Research update: ${p.name}`, body: `${d.body}\n\nThis updates \`research/${free}/\`: files no longer in the problem folder are removed from its notebook.` } : d;
+      },
+      "research-share",
+      update,
+    );
+    mkdirSync(join(p.folder, ".mack"), { recursive: true });
+    writeFileSync(shareFile, `${JSON.stringify({ slug: r.slug, url: r.url, at: new Date().toISOString() }, null, 2)}\n`);
+    return { url: r.url, slug: r.slug, updated: r.updated, ...(paper ? { paper } : {}) };
   });
 
   /**
