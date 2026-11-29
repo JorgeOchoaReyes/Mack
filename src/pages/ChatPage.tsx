@@ -325,6 +325,7 @@ I am new to this. Explain the problem in plain words, tell me honestly how hard 
     { name: "/export", hint: "Save this chat as Markdown, secrets masked", group: "Chat", run: () => session && void api.exportSession(projectId, session.id) },
     { name: "/memory", hint: "What Mack remembers about this problem", group: "Panels", run: () => setPanel("memory") },
     { name: "/review", hint: "Uncommitted changes; open a pull request", group: "Panels", run: () => setPanel("review") },
+    { name: "/pr", hint: "Open a pull request with this chat's work: in your repository or the Mack one", group: "Panels", run: () => setPanel("review") },
     { name: "/tools", hint: "What the assistant can do, and approvals", group: "Panels", run: () => setPanel("tools") },
     { name: "/swarms", hint: "This chat's Ultramath swarms", group: "Panels", run: () => setPanel("swarms") },
     { name: "/cloud", hint: "Hand this problem to GitHub's machines, or bring their results back", group: "Panels", run: () => setPanel("cloud") },
@@ -393,8 +394,8 @@ I am new to this. Explain the problem in plain words, tell me honestly how hard 
           <Button size="sm" variant="ghost" icon={Wrench} onClick={() => setPanel(panel === "tools" ? "none" : "tools")}>
             What it can do
           </Button>
-          <Button size="sm" variant="ghost" icon={GitCompare} onClick={() => setPanel(panel === "review" ? "none" : "review")}>
-            Review
+          <Button size="sm" variant="ghost" icon={GitCompare} onClick={() => setPanel(panel === "review" ? "none" : "review")} title="Uncommitted changes, and pull requests with this chat's work: to your repository or the Mack one">
+            Review &amp; PR
           </Button>
           <Button size="sm" variant="ghost" icon={Users} onClick={() => setPanel(panel === "swarms" ? "none" : "swarms")}>
             Ultramath
@@ -1059,6 +1060,70 @@ function CloudPanel({ projectId, sessionId, onClose, onPulled }: { projectId: st
   );
 }
 
+/**
+ * Where this chat's work is kept: the person's own repository (the pull request below), the Mack repo, or both
+ * with Mack linking to theirs. Nothing is sent until they click.
+ */
+function ShareToMack({ projectId, sessionId, chatTitle }: { projectId: string; sessionId: string | null; chatTitle: string }) {
+  const [where, setWhere] = useState<"copy" | "link">("copy");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const [done, setDone] = useState<Awaited<ReturnType<typeof api.researchShare>> | null>(null);
+  return (
+    <div className="card" style={{ margin: "8px 0", padding: 10 }}>
+      <div className="row gap-sm">
+        <GitPullRequest size={14} />
+        <b>Share on the Mack repository</b>
+      </div>
+      <p className="muted small">Opens a pull request on the Mack repository so others can find this problem's work. Results on the plan's Proved list are checked again by Lean before it can be merged.</p>
+      <label className="row gap-sm small">
+        <input type="radio" checked={where === "copy"} onChange={() => setWhere("copy")} />
+        Keep it in Mack: the problem folder and this chat go into <code>research/</code> (secrets masked)
+      </label>
+      <label className="row gap-sm small">
+        <input type="radio" checked={where === "link"} onChange={() => setWhere("link")} />
+        Keep it in my repository: Mack only links to it (new changes are sent there first)
+      </label>
+      {error && <div className="notice notice-bad">{error}</div>}
+      {done && (
+        <div className="notice notice-ok">
+          Pull request opened on the Mack repository ({done.slug}).{" "}
+          <button className="link" onClick={() => void api.openExternal(done.url)}>
+            Review it on GitHub <ExternalLink size={12} />
+          </button>
+          {done.own && (
+            <>
+              {" "}Your changes went to {done.own.repo}:{" "}
+              <button className="link" onClick={() => void api.openExternal(done.own!.url)}>
+                its pull request <ExternalLink size={12} />
+              </button>
+            </>
+          )}
+          {done.private && <div className="small">{done.repo} is private: only you can open the link until you make it public on GitHub.</div>}
+        </div>
+      )}
+      <Button
+        size="sm"
+        icon={GitPullRequest}
+        loading={busy}
+        onClick={async () => {
+          setError("");
+          setBusy(true);
+          try {
+            setDone(await api.researchShare(projectId, sessionId, where, chatTitle));
+          } catch (err) {
+            setError(errorText(err));
+          } finally {
+            setBusy(false);
+          }
+        }}
+      >
+        Open pull request on Mack
+      </Button>
+    </div>
+  );
+}
+
 function ReviewPanel({ projectId, sessionId, chatTitle, onClose }: { projectId: string; sessionId: string | null; chatTitle: string; onClose: () => void }) {
   const [state, setState] = useState<{ repo: boolean; files: ChangedFile[] } | null>(null);
   const [error, setError] = useState("");
@@ -1085,6 +1150,7 @@ function ReviewPanel({ projectId, sessionId, chatTitle, onClose }: { projectId: 
         </button>
       </div>
       <p className="muted small">What changed in the project's repository since its last commit, whoever made it. Nothing is written until you open a pull request.</p>
+      <ShareToMack projectId={projectId} sessionId={sessionId} chatTitle={chatTitle} />
       {error && <div className="notice notice-bad">{error}</div>}
       {pr && (
         <div className="notice notice-ok">

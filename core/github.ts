@@ -138,6 +138,15 @@ export async function openProjectPr(root: string, token: string, o: { title: str
   return { url: pr.html_url, repo: `${target.owner}/${target.repo}`, repoUrl: repo.html_url, createdRepo, branch };
 }
 
+/** The GitHub repository a project folder already pushes to (its `origin`), and whether only its owner can see it. */
+export async function originRepo(root: string, token: string): Promise<{ repo: string; repoUrl: string; private: boolean } | undefined> {
+  const origin = await git(root, ["config", "--get", "remote.origin.url"]);
+  const target = origin.code === 0 ? parseGitHubRemote(origin.out) : undefined;
+  if (!target) return undefined;
+  const r = await api<{ html_url: string; private: boolean }>(token, "GET", `/repos/${target.owner}/${target.repo}`);
+  return { repo: `${target.owner}/${target.repo}`, repoUrl: r.html_url, private: r.private };
+}
+
 /**
  * Share one community proof as a pull request on the Mack repo, through GitHub's API only: no local
  * clone. Someone who is not the repo's owner gets a fork (created once, then synced); the entry is one

@@ -34,6 +34,19 @@ opens as a new chat. Only the repository's owner can do either: the app checks t
 account, and the Research run and Official benchmark workflows refuse to run for anyone else.
 The app's GitHub token needs Contents and Actions write access on this repository.
 
+## Sharing a chat's work
+
+Anyone can share, from a chat's **Review & PR** panel (or `/pr`), as a pull request on this
+repository (from a fork for anyone but its owner):
+
+- **Keep it in Mack**: the problem folder's text files and the chat (`notebook/CHAT.md`, secrets
+  masked) go into `research/<slug>/notebook/`. CI checks every result on the plan's Proved list
+  with the strict verifier before it can be merged.
+- **Keep it in my repository**: new changes go to a pull request on the person's own
+  repository first, then Mack gets `research/<slug>/problem.json` alone, with a `link` naming
+  that repository. The research page lists the problem and links there; Mack's CI checks
+  nothing of it, and says so.
+
 ## How a goal session works
 
 1. It starts from every lemma earlier sessions verified: each one is offered to every attempt.

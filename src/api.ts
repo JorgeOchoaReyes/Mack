@@ -124,6 +124,10 @@ export const api = {
   githubUse: (login: string) => m().githubUse(login) as Promise<GitHubStatus>,
   githubRemove: (login: string) => m().githubRemove(login) as Promise<GitHubStatus>,
   openPr: (projectId: string, sessionId: string | null, title: string) => m().openPr(projectId, sessionId, title) as Promise<PullRequest>,
+  /** A pull request on the Mack repo with this chat's work: copied into research/<slug>/, or a link to the person's own repository. */
+  researchShare: (projectId: string, sessionId: string | null, where: "copy" | "link", title: string) =>
+    m().researchShare(projectId, sessionId, where, title) as Promise<{ url: string; slug: string; own?: PullRequest; repo?: string; private?: boolean }>,
+  clearPlan: (projectId: string) => m().clearPlan(projectId) as Promise<Plan>,
   /** Hand the problem and this chat to a research session on GitHub's machines (the repo owner only). */
   cloudSend: (projectId: string, sessionId: string | null, o: { hours?: number; budget?: number; effort?: "low" | "medium" | "high" }) => m().cloudSend(projectId, sessionId, o) as Promise<{ branch: string; runs: string }>,
   /** Bring the newest cloud results for the problem into its folder; their conversation comes back as a new chat. */

@@ -30,6 +30,8 @@ export type ResearchProblem = {
   goal: string;
   /** Where the problem and the known results come from (papers, links). */
   sources?: string[];
+  /** Work kept in another repository: Mack lists the problem and links there, and checks nothing of it. */
+  link?: { repo: string; url: string; contributor: string };
 };
 
 /** A helper lemma Lean verified in a session, kept for every later one. */
