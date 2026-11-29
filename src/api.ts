@@ -130,6 +130,10 @@ export const api = {
   clearPlan: (projectId: string) => m().clearPlan(projectId) as Promise<Plan>,
   /** One short request: does the chosen chat model call Mack's tools through this provider? */
   checkTools: () => m().checkTools() as Promise<{ ok: boolean; message: string }>,
+  /** A LaTeX paper of what Lean verified in this problem, in its paper/ folder, with a PDF when LaTeX is installed. */
+  writePaper: (projectId: string) =>
+    m().writePaper(projectId) as Promise<{ tex: string; pdf?: string; engine?: string; buildError?: string; title: string; results: number; unmentioned: string[]; usd: number }>,
+  openPaper: (projectId: string, path: string) => m().openPaper(projectId, path) as Promise<void>,
   /** Hand the problem and this chat to a research session on GitHub's machines (the repo owner only). */
   cloudSend: (projectId: string, sessionId: string | null, o: { hours?: number; budget?: number; effort?: "low" | "medium" | "high" }) => m().cloudSend(projectId, sessionId, o) as Promise<{ branch: string; runs: string }>,
   /** Bring the newest cloud results for the problem into its folder; their conversation comes back as a new chat. */

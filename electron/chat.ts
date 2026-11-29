@@ -3,7 +3,7 @@
 // reminders, background jobs, attachments, suggestions and skills.
 // The renderer sees sessions and decides approvals; it never runs a tool.
 
-import { BrowserWindow, dialog, ipcMain } from "electron";
+import { BrowserWindow, dialog, ipcMain, shell } from "electron";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, extname, join } from "node:path";
@@ -21,6 +21,7 @@ import { autopilotNext, lastAssistantText, idleAutopilotTurn } from "../core/cha
 import { projectFiles, pullFromCloud, sendToCloud } from "../core/handoff";
 import { copyDraft, linkDraft, notebookText } from "../core/share";
 import { RESEARCH_DIR, researchSlug } from "../core/research-store";
+import { assemblePaper, PAPER_PROMPT, paperRequest, parsePaper, savePaper, unmentioned, type PaperItem, type PaperParts } from "../core/paper";
 import { confine, imageDataUrl, imageType, MAX_IMAGE_BYTES, pdfText, registerTools, SUB_AGENT_TOOLS, toolSpecs, truncate, type ToolCall } from "../core/chat/tools";
 import { changes, fileDiff, initRepo, isRepo } from "../core/git";
 import { openCommunityPr, openProjectPr, originRepo, type PullRequest } from "../core/github";
@@ -741,6 +742,71 @@ export function registerChat(d: Deps): ChatControl {
     const stored: StoredWalkthrough = { file: a.rel, theorem: a.proved.theorem, proofHash: proofHash(a.proof), proof: a.proof, model, createdAt: Date.now(), walkthrough };
     await saveWalkthrough(a.p.folder, stored);
     return stored;
+  });
+
+  /** The pages this problem's chats read with fetch_url (and got): the only sources a paper may cite. */
+  const researchSources = (p: Project): string[] => {
+    const urls = new Set<string>();
+    let files: string[] = [];
+    try {
+      files = readdirSync(sessionsDir(p.id)).filter((f) => f.endsWith(".json"));
+    } catch {
+      return [];
+    }
+    for (const f of files)
+      for (const m of loadSession(p.id, f.slice(0, -5))?.messages ?? [])
+        if (m.role === "tool") for (const r of m.results) if (r.name === "fetch_url" && r.ok && typeof r.args.url === "string") urls.add(r.args.url);
+    return [...urls].slice(0, 40);
+  };
+
+  /**
+   * A LaTeX paper of everything Lean verified in this problem, written with the chat's model: paper/<name>.tex in the
+   * problem folder, and its PDF when a LaTeX engine is installed (core/paper.ts).
+   */
+  ipcMain.handle("paper:write", async (_e, projectId: string) => {
+    const p = project(projectId);
+    const plan = await planOf(p);
+    const items: PaperItem[] = [];
+    for (const x of shown(p, plan).proved ?? []) {
+      const a = await acceptedProof(projectId, x.file).catch(() => null);
+      if (a) items.push({ file: a.rel, theorem: a.proved.theorem, summary: a.proved.summary, statement: a.statement, proof: a.proof, how: a.proved.how });
+    }
+    if (!items.length) throw new Error("Nothing in this problem has a proof Lean accepted yet: a paper needs at least one verified result.");
+    const { s, model } = settingsFor();
+    const { meter, price } = d.newMeter(s, model, 0, false);
+    const provider = metered(d.makeProvider(s), price, meter);
+    const request = paperRequest({ problem: p.name, goal: plan.goal, outlook: plan.outlook, sources: researchSources(p), items });
+    let parts: PaperParts | undefined;
+    let why = "";
+    for (let attempt = 0; attempt < 2 && !parts; attempt++) {
+      const r = await provider.chat({
+        model,
+        messages: [
+          { role: "system", content: PAPER_PROMPT },
+          { role: "user", content: attempt ? `${request}\n\nYour last reply could not be used (${why}). Reply in exactly the form asked.` : request },
+        ],
+        maxTokens: 24000,
+        temperature: 0.3,
+        reasoningEffort: "low",
+      });
+      try {
+        parts = parsePaper(r.content);
+      } catch (e) {
+        why = (e as Error).message;
+      }
+    }
+    if (!parts) throw new Error(`The model could not write the paper: ${why}`);
+    const date = new Date().toISOString().slice(0, 10);
+    const name = `${researchSlug(p.name) || "paper"}-${date}`;
+    const saved = await savePaper(p.folder, name, assemblePaper({ parts, items, problem: p.name, model, date }));
+    return { ...saved, title: parts.title, results: items.length, unmentioned: unmentioned(parts.body, items), usd: meter.spent };
+  });
+
+  /** Open a file Mack wrote in a problem folder (the paper) with the computer's own app for it. */
+  ipcMain.handle("paper:open", async (_e, projectId: string, path: string) => {
+    const target = await confine(project(projectId).folder, String(path).replace(/^.*?[\\/]paper[\\/]/, "paper/"));
+    const err = await shell.openPath(target);
+    if (err) throw new Error(err);
   });
 
   ipcMain.handle("plan:get", async (_e, projectId: string) => {

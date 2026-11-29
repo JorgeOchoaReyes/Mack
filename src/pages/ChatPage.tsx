@@ -1,6 +1,6 @@
 import { UltramathView } from "../components/UltramathView";
 import type { Proved, RunEvent, SwarmRecord } from "../api";
-import { AlarmClock, Cloud, CloudDownload, CloudUpload, Brain, Check, ChevronRight, PanelLeftClose, PanelLeftOpen, Rocket, Users, Download, ExternalLink, GitCompare, GitPullRequest, KeyRound, FolderPlus, ListChecks, MessageSquarePlus, ShieldAlert, ShieldCheck, Terminal, Trash2, Wrench, X } from "lucide-react";
+import { AlarmClock, ArrowDown, Cloud, CloudDownload, CloudUpload, Brain, Check, ChevronRight, PanelLeftClose, PanelLeftOpen, Rocket, Users, Download, ExternalLink, GitCompare, GitPullRequest, KeyRound, FolderPlus, ListChecks, MessageSquarePlus, ShieldAlert, ShieldCheck, Terminal, Trash2, Wrench, X } from "lucide-react";
 import { Fragment, useCallback, useEffect, useRef, useState } from "react";
 import {
   api,
@@ -223,9 +223,20 @@ export function ChatPage({ project, hasProjects, onCreateProject, incomingDraft,
     [reloadSession],
   );
 
-  useEffect(() => {
+  // The chat follows new text only while the person is at the bottom: scrolling up to read stops it, and coming back
+  // down (or sending a message, or opening another chat) starts it again.
+  const pinned = useRef(true);
+  const [following, setFollowing] = useState(true);
+  const toBottom = useCallback(() => {
+    pinned.current = true;
+    setFollowing(true);
     scroller.current?.scrollTo({ top: scroller.current.scrollHeight });
+  }, []);
+  useEffect(() => {
+    // Instant, not smooth: a smooth scroll trails fast streaming text, and its in-between positions would read as the person scrolling up.
+    if (pinned.current) scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: "instant" });
   }, [session?.messages.length, approvals.length, streaming]);
+  useEffect(toBottom, [session?.id, toBottom]);
 
   useEffect(() => {
     if (session && !busy) void api.sessionFindings(session.projectId, session.id).then(setSecretMarks);
@@ -251,6 +262,7 @@ export function ChatPage({ project, hasProjects, onCreateProject, incomingDraft,
   const sendMessage = async (sendNow = false, override?: string, autopilot = false) => {
     const text = (override ?? draft).trim();
     if (!text && !files.length) return;
+    toBottom();
     setDraft("");
     setFiles([]);
     setError("");
@@ -455,7 +467,16 @@ I am new to this. Explain the problem in plain words, tell me honestly how hard 
           ))}
         {panel === "tools" && <ToolsPanel health={health} settings={settings} saveSettings={saveSettings} sessionId={session?.id} onClose={() => setPanel("none")} />}
 
-        <div className="chat-scroll" ref={scroller}>
+        <div
+          className="chat-scroll"
+          ref={scroller}
+          onScroll={(e) => {
+            const el = e.currentTarget;
+            const atBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 80;
+            pinned.current = atBottom;
+            if (atBottom !== following) setFollowing(atBottom);
+          }}
+        >
           {!ready && (
             <div className="notice">
               Choose a model provider, key and model in{" "}
@@ -564,6 +585,11 @@ I am new to this. Explain the problem in plain words, tell me honestly how hard 
               </span>
               {status || "Thinking"}
             </div>
+          )}
+          {!following && session && (
+            <button className="jump-latest fade-in" title="Scroll to the newest message and follow the chat again" onClick={toBottom}>
+              <ArrowDown size={13} /> {busy ? "Jump to latest (still writing)" : "Jump to latest"}
+            </button>
           )}
         </div>
         {error && (

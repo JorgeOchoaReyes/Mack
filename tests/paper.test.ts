@@ -1,0 +1,57 @@
+import { existsSync, mkdtempSync, readFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { describe, expect, it } from "vitest";
+import { assemblePaper, paperRequest, parsePaper, savePaper, unmentioned, type PaperItem } from "../core/paper";
+
+const items: PaperItem[] = [
+  { file: "OddPerfect/Touchard.lean", theorem: "touchard_congruence", summary: "N ≡ 1 mod 12 or 9 mod 36", statement: "theorem touchard_congruence (N : ℕ) : True := by sorry", proof: "theorem touchard_congruence (N : ℕ) : True := trivial", how: "verify_lean" },
+  { file: "OddPerfect/Euler.lean", theorem: "euler_opn_form", statement: "theorem euler_opn_form : True := by sorry", proof: "theorem euler_opn_form : True := trivial", how: "proof_run" },
+];
+const reply = `<think>plan</think><title>Necessary conditions for odd perfect numbers</title>
+<abstract>We prove two classical conditions in Lean.</abstract>
+<body>
+\\section{Introduction}
+\\begin{theorem}[Touchard] (Lean: \\texttt{touchard_congruence})\\label{lean:touchard_congruence} ...\\end{theorem}
+See Appendix~\\ref{app:lean}.
+</body>`;
+
+describe("a paper from what Lean verified", () => {
+  it("gives the model every verified statement and proof, and only the sources found", () => {
+    const r = paperRequest({ problem: "Odd perfect numbers", goal: "g", sources: ["https://example.org/touchard"], items });
+    expect(r).toContain("The 2 results Lean verified");
+    expect(r).toContain("theorem touchard_congruence (N : ℕ) : True := trivial");
+    expect(r).toContain("- https://example.org/touchard");
+    expect(paperRequest({ problem: "P", items })).toContain("Sources you may cite: none given.");
+  });
+
+  it("reads the model's title, abstract and body, and refuses a reply without them or with its own preamble", () => {
+    const p = parsePaper(reply);
+    expect(p.title).toBe("Necessary conditions for odd perfect numbers");
+    expect(p.body).toMatch(/^\\section\{Introduction\}/);
+    expect(() => parsePaper("<title>t</title><body>b</body>")).toThrow(/abstract/);
+    expect(() => parsePaper("<title>t</title><abstract>a</abstract><body>\\documentclass{article}</body>")).toThrow(/preamble/);
+    expect(unmentioned(p.body, items)).toEqual(["euler_opn_form"]);
+  });
+
+  it("adds Mack's own appendix with every statement and proof exactly as accepted, and how each was checked", () => {
+    const tex = assemblePaper({ parts: parsePaper(reply), items, problem: "Odd perfect numbers", model: "kimi", date: "2026-11-29" });
+    expect(tex).toMatch(/^% Written with Mack/);
+    expect(tex).toContain("\\section{The Lean proofs}\\label{app:lean}");
+    expect(tex).toContain("theorem euler_opn_form : True := trivial");
+    expect(tex).toContain("verify\\_lean");
+    expect(tex).toContain("a Mack proof run");
+    expect(tex).toContain("\\newunicodechar{ℕ}");
+    expect(tex).toContain("``Odd perfect numbers''");
+    expect(tex.trim().endsWith("\\end{document}")).toBe(true);
+  });
+
+  it("saves the .tex in the problem's paper folder, with a PDF only when a LaTeX engine built one", async () => {
+    const dir = mkdtempSync(join(tmpdir(), "mack-paper-"));
+    const tex = assemblePaper({ parts: parsePaper(reply), items, problem: "P", model: "m", date: "2026-11-29" });
+    const r = await savePaper(dir, "odd-2026-11-29", tex);
+    expect(r.tex).toBe(join(dir, "paper", "odd-2026-11-29.tex"));
+    expect(readFileSync(r.tex, "utf8")).toBe(tex);
+    if (r.pdf) expect(existsSync(r.pdf)).toBe(true);
+  }, 200_000);
+});
