@@ -1,0 +1,289 @@
+{
+  "goal": "Investigate whether every fraction 4/n (for whole numbers n >= 2) equals a sum of three positive unit fractions 1/x + 1/y + 1/z, state the conjecture in Lean, and formally prove its core reductions, Mordell–Schinzel obstructions, bounded cases up to n = 100,000, finiteness/decidability bounds, signed relaxation, and the Elsholtz–Tao prime parametrization.",
+  "outlook": "The Erdős–Straus conjecture (1948) remains a famous open problem in number theory, so a full proof is out of reach; we have now formally verified 12 theorems in Lean—including Mordell's mod-840 theorem, the odd-square and Schinzel polynomial obstructions, all 99,999 cases up to Obláth's n = 100,000 bound, and sharp denominator bounds proving finiteness and bounded search for every n—and are extending the formalization to the signed unit-fraction relaxation and the Elsholtz–Tao prime parametrization.",
+  "steps": [
+    {
+      "id": "lit-survey",
+      "title": "Survey literature and save notes in notes/literature.md",
+      "kind": "read",
+      "via": "web",
+      "status": "done",
+      "result": "Confirmed the Erdős–Straus conjecture (Erdős Problem #242) remains open, verified computationally up to 10^18. Saved formulations, reductions, Mordell's mod-840 covering, and the odd-square obstruction in notes/literature.md."
+    },
+    {
+      "id": "state-conjecture",
+      "title": "State conjecture in ErdosStraus/Conjecture.lean and test it",
+      "kind": "lean",
+      "via": "lean_check",
+      "status": "done",
+      "result": "Wrote ErdosStraus/Conjecture.lean defining ErdosStrausSol, ErdosStrausDistinctSol, and erdos_straus_conjecture for n >= 2. Passed check_lean and check_statement."
+    },
+    {
+      "id": "route-design",
+      "title": "Write the lemma dependency chain in notes/proof_route.md",
+      "kind": "think",
+      "via": "chat",
+      "status": "done",
+      "result": "Wrote notes/proof_route.md with standalone theorem specs, distinct-denominator collision proofs, parametric coverings for Mod24/Mod5And7, and the Jacobi-symbol square-obstruction route."
+    },
+    {
+      "id": "compute-check",
+      "title": "Check modular identities and witnesses <= 10,000 in Python",
+      "kind": "compute",
+      "via": "python",
+      "status": "done",
+      "result": "Verified all 12 polynomial identities symbolically, tested Mordell's mod-840 solver on [2, 10000], and saved witnesses for all 27 uncovered primes <= 10,000 in notes/witnesses_10000.json."
+    },
+    {
+      "id": "lemma-basic",
+      "title": "Prove polynomial equivalence and scaling in ErdosStraus/Basic.lean",
+      "kind": "lean",
+      "via": "proof_run",
+      "status": "done",
+      "result": "Verified erdosStraus_basic in ErdosStraus/Basic.lean with verify_lean (clearing denominators to 4xyz = n(xy+xz+yz) and proving divisibility scaling).",
+      "verified": true
+    },
+    {
+      "id": "lemma-distinct",
+      "title": "Prove distinct denominators for n >= 3 in ErdosStraus/Distinct.lean",
+      "kind": "lean",
+      "via": "proof_run",
+      "status": "done",
+      "result": "Verified erdosStrausSol_iff_distinct in ErdosStraus/Distinct.lean with verify_lean (proving n = 2 has no distinct solution and every n >= 3 solution converts to 1 <= x < y < z).",
+      "verified": true
+    },
+    {
+      "id": "lemma-prime-red",
+      "title": "Prove prime reduction in ErdosStraus/PrimeReduction.lean",
+      "kind": "lean",
+      "via": "proof_run",
+      "status": "done",
+      "result": "Verified erdosStraus_prime_reduction in ErdosStraus/PrimeReduction.lean with verify_lean (both full and bounded prime reductions via Nat.minFac).",
+      "verified": true
+    },
+    {
+      "id": "lemma-mod24",
+      "title": "Prove mod 3, 4, and 8 identities in ErdosStraus/Mod24.lean",
+      "kind": "lean",
+      "via": "proof_run",
+      "status": "done",
+      "result": "Verified erdosStraus_mod24 in ErdosStraus/Mod24.lean with verify_lean (5 explicit parametric formulas covering every n >= 2 with n % 24 != 1).",
+      "verified": true
+    },
+    {
+      "id": "lemma-mod5-7",
+      "title": "Prove mod 5 and mod 7 identities in ErdosStraus/Mod5And7.lean",
+      "kind": "lean",
+      "via": "proof_run",
+      "status": "done",
+      "result": "Verified erdosStraus_mod5_and_7 in ErdosStraus/Mod5And7.lean with verify_lean (7 explicit parametric formulas covering multiples of 5 and 7 and non-square classes mod 5 or mod 7 among n = 1 mod 24).",
+      "verified": true
+    },
+    {
+      "id": "assembly-mordell840",
+      "title": "Prove Mordell's mod-840 theorem in ErdosStraus/Mordell840.lean",
+      "kind": "lean",
+      "via": "proof_run",
+      "status": "done",
+      "result": "Verified erdosStraus_mordell840 in ErdosStraus/Mordell840.lean with verify_lean, proving Erdős–Straus for all 834 out of 840 residue classes modulo 840 (leaving only 1, 121, 169, 289, 361, 529).",
+      "verified": true
+    },
+    {
+      "id": "bounded-10000",
+      "title": "Prove Erdős–Straus for all 2 <= n <= 10,000 in ErdosStraus/Bounded10000.lean",
+      "kind": "lean",
+      "via": "proof_run",
+      "status": "done",
+      "result": "Verified erdosStraus_le_10000 in ErdosStraus/Bounded10000.lean with verify_lean, proving Erdős–Straus for all 2 <= n <= 10,000 and distinct-denominator solutions for all 3 <= n <= 10,000.",
+      "verified": true
+    },
+    {
+      "id": "obstruction-squares",
+      "title": "Prove the odd-square obstruction in ErdosStraus/SquareObstruction.lean",
+      "kind": "lean",
+      "via": "proof_run",
+      "status": "done",
+      "result": "Verified erdosStraus_odd_square_obstruction in ErdosStraus/SquareObstruction.lean with verify_lean: every odd-prime solution is Type I or Type II up to permutation, whereas odd squares m^2 admit neither Type I nor Type II solutions (proved via Jacobi symbols and Quadratic Reciprocity).",
+      "verified": true
+    },
+    {
+      "id": "mordell-qr840",
+      "title": "Prove quadratic-residue form of Mordell 840 in ErdosStraus/MordellSquares840.lean",
+      "kind": "lean",
+      "via": "proof_run",
+      "status": "done",
+      "result": "Verified erdosStraus_mordell_squares840 in ErdosStraus/MordellSquares840.lean with verify_lean: proved {1, 121, 169, 289, 361, 529} are exactly the coprime squares mod 840 (unit squares in ZMod 840) and every non-unit-square n >= 2 mod 840 satisfies ErdosStrausSol n.",
+      "verified": true
+    },
+    {
+      "id": "schinzel-obstruction",
+      "title": "Prove Schinzel's polynomial obstruction in ErdosStraus/SchinzelObstruction.lean",
+      "kind": "lean",
+      "via": "proof_run",
+      "status": "done",
+      "result": "Verified erdosStraus_schinzel_obstruction in ErdosStraus/SchinzelObstruction.lean with verify_lean: proved that no coprime arithmetic progression A*t + B containing an odd square admits an eventual rational-polynomial Erdős–Straus covering, and in particular none of Mordell's six residue classes {1, 121, 169, 289, 361, 529} mod 840 admits a polynomial covering.",
+      "verified": true
+    },
+    {
+      "id": "compute-100000",
+      "title": "Find witnesses for uncovered primes <= 100,000 in Python",
+      "kind": "compute",
+      "via": "python",
+      "status": "done",
+      "why": "Computes small strictly increasing unit-fraction witnesses (1 <= x < y < z) for every uncovered prime p <= 100,000 and prime-factor certificates for composite members of Mordell's 6 classes, saving them to notes/witnesses_100000.json for Bounded100000.lean.",
+      "result": "Computed denominator-minimized witnesses (1 <= x < y < z, max z = 1,423,899,410) for all 273 uncovered primes <= 100,000 and prime-factor certificates (minFac <= 313) for all 441 composite class members in notes/witnesses_100000.json, exhaustively checking all 99,999 integers in [2, 100000]."
+    },
+    {
+      "id": "bounded-100000",
+      "title": "Prove Erdős–Straus for all 2 <= n <= 100,000 in ErdosStraus/Bounded100000.lean",
+      "kind": "lean",
+      "via": "proof_run",
+      "status": "done",
+      "why": "Combines Mordell's mod-840 covering, prime-factor scaling, and the finite witness table to verify Obláth's n <= 100,000 bound in Lean.",
+      "result": "Verified erdosStraus_le_100000 in ErdosStraus/Bounded100000.lean with verify_lean (standard axioms only), proving Erdős–Straus for all 2 <= n <= 100,000 and strictly increasing denominators 1 <= x < y < z for all 3 <= n <= 100,000 via Mordell's mod-840 theorem and a depth-7 binary certificate tree.",
+      "verified": true
+    },
+    {
+      "id": "read-wikipedia-et",
+      "title": "Read Wikipedia and Elsholtz–Tao details into notes/elsholtz_tao.md",
+      "kind": "read",
+      "via": "web",
+      "status": "done",
+      "why": "Catalogues the exact formulations on the Wikipedia Erdős–Straus article and Elsholtz & Tao (2013) for denominator bounds, solution finiteness, signed unit fractions, and the prime solution parametrization.",
+      "result": "Read the Wikipedia Erdős–Straus article, Tao's July 7, 2011 blog post, and Elsholtz & Tao (2013, arXiv:1107.1010v6 Sections 1–2); saved exact denominator bounds, signed-relaxation edge cases, and the Type I/II prime parametrizations (Propositions 2.2, 2.3, 2.6, 2.7, Remark 2.9, Proposition 2.11) in notes/elsholtz_tao.md."
+    },
+    {
+      "id": "finiteness-bounds",
+      "title": "Prove denominator bounds and finiteness in ErdosStraus/SolutionBounds.lean",
+      "kind": "lean",
+      "via": "proof_run",
+      "status": "done",
+      "why": "Proves explicit upper and lower bounds on any ordered solution x <= y <= z to 4/n = 1/x + 1/y + 1/z, showing the solution set is finite for every n >= 2 and making each individual case decidable.",
+      "result": "Verified erdosStraus_solution_bounds in ErdosStraus/SolutionBounds.lean with verify_lean (standard axioms only): proved ¬ErdosStrausSol 0 and ¬ErdosStrausSol 1, sharp ordered bounds n < 4x <= 3n, nx < (4x - n)y <= 2nx, 2y <= 3n^2, z <= nxy, and 8z <= 9n^4, finiteness of ErdosStrausSolutionSet n, and equivalence of ErdosStrausSol n to a finitely bounded search.",
+      "verified": true
+    },
+    {
+      "id": "signed-relaxation",
+      "title": "Prove signed unit-fraction decomposition in ErdosStraus/SignedUnitFractions.lean",
+      "kind": "lean",
+      "via": "proof_run",
+      "status": "doing",
+      "why": "Proves that allowing negative unit fractions solves 4/n = 1/x + 1/y - 1/z (or + 1/z) with distinct positive denominators for every n >= 3, contrasting the solved signed problem with the open positive conjecture."
+    },
+    {
+      "id": "elsholtz-tao-param",
+      "title": "Prove Elsholtz–Tao prime parametrization in ErdosStraus/ElsholtzTaoParam.lean",
+      "kind": "lean",
+      "via": "proof_run",
+      "status": "todo",
+      "why": "Proves the algebraic characterization of Type I and Type II prime solutions to 4/p = 1/x + 1/y + 1/z from Elsholtz & Tao (2013), which underpins modern solution-counting and computational searches."
+    }
+  ],
+  "proved": [
+    {
+      "file": "ErdosStraus/Basic.lean",
+      "how": "verify_lean",
+      "theorem": "erdosStraus_basic",
+      "summary": "ErdosStrausSol n holds when 4 / n can be written as a sum of three positive unit fractions 1 / x + 1 / y + 1 / z. -/ def ErdosStrausSol (n : ℕ) : Prop := ∃ x y z : ℕ, 0 < x ∧ 0 < y ∧ 0 < z ∧ (4 / n : ℚ) = 1 / x + 1 / y + 1 / z /-- Foundational equivalence and scaling for Erdős–Straus decompositions: 1. For any n > 0, 4 / n = 1 / x + 1 / y + 1 / z over ℚ is equivalent to the cleared-denominator Dio",
+      "proof": ".mack/scratch/ErdosStraus/Basic.lean",
+      "at": 1795985133879
+    },
+    {
+      "file": "ErdosStraus/Distinct.lean",
+      "how": "verify_lean",
+      "theorem": "erdosStrausSol_iff_distinct",
+      "summary": "ErdosStrausSol n holds when 4 / n can be written as a sum of three positive unit fractions 1 / x + 1 / y + 1 / z. -/ def ErdosStrausSol (n : ℕ) : Prop := ∃ x y z : ℕ, 0 < x ∧ 0 < y ∧ 0 < z ∧ (4 / n : ℚ) = 1 / x + 1 / y + 1 / z /-- ErdosStrausDistinctSol n holds when 4 / n can be written as a sum of three strictly increasing positive unit fractions 1 / x + 1 / y + 1 / z with 1 ≤ x < y < z. -/ def E",
+      "proof": ".mack/scratch/ErdosStraus/Distinct.lean",
+      "at": 1795985434092
+    },
+    {
+      "file": "ErdosStraus/PrimeReduction.lean",
+      "how": "verify_lean",
+      "theorem": "erdosStraus_prime_reduction",
+      "summary": "ErdosStrausSol n holds when 4 / n can be written as a sum of three positive unit fractions 1 / x + 1 / y + 1 / z. -/ def ErdosStrausSol (n : ℕ) : Prop := ∃ x y z : ℕ, 0 < x ∧ 0 < y ∧ 0 < z ∧ (4 / n : ℚ) = 1 / x + 1 / y + 1 / z /-- Prime reduction for the Erdős–Straus conjecture (unbounded and bounded): 1. Every integer n ≥ 2 admits a decomposition 4 / n = 1 / x + 1 / y + 1 / z if and only if every",
+      "proof": ".mack/scratch/ErdosStraus/PrimeReduction.lean",
+      "at": 1795985551156
+    },
+    {
+      "file": "ErdosStraus/Mod24.lean",
+      "how": "verify_lean",
+      "theorem": "erdosStraus_mod24",
+      "summary": "ErdosStrausSol n holds when 4 / n can be written as a sum of three positive unit fractions 1 / x + 1 / y + 1 / z. -/ def ErdosStrausSol (n : ℕ) : Prop := ∃ x y z : ℕ, 0 < x ∧ 0 < y ∧ 0 < z ∧ (4 / n : ℚ) = 1 / x + 1 / y + 1 / z /-- Modulo-24 covering for the Erdős–Straus conjecture: every integer n ≥ 2 with n % 24 ≠ 1 (covering all multiples of 2 or 3, and all residue classes n ≡ 2 (mod 3), n ≡ 3 (",
+      "proof": ".mack/scratch/ErdosStraus/Mod24.lean",
+      "at": 1795985818285
+    },
+    {
+      "file": "ErdosStraus/Mod5And7.lean",
+      "how": "verify_lean",
+      "theorem": "erdosStraus_mod5_and_7",
+      "summary": "ErdosStrausSol n holds when 4 / n can be written as a sum of three positive unit fractions 1 / x + 1 / y + 1 / z. -/ def ErdosStrausSol (n : ℕ) : Prop := ∃ x y z : ℕ, 0 < x ∧ 0 < y ∧ 0 < z ∧ (4 / n : ℚ) = 1 / x + 1 / y + 1 / z /-- Modulo-5 and modulo-7 parametric coverings for the Erdős–Straus conjecture: 1. Every multiple of 5 (n ≥ 2) admits an Erdős–Straus decomposition. 2. Every multiple of 7 (",
+      "proof": ".mack/scratch/ErdosStraus/Mod5And7.lean",
+      "at": 1795986040382
+    },
+    {
+      "file": "ErdosStraus/Mordell840.lean",
+      "how": "verify_lean",
+      "theorem": "erdosStraus_mordell840",
+      "summary": "ErdosStrausSol n holds when 4 / n can be written as a sum of three positive unit fractions 1 / x + 1 / y + 1 / z. -/ def ErdosStrausSol (n : ℕ) : Prop := ∃ x y z : ℕ, 0 < x ∧ 0 < y ∧ 0 < z ∧ (4 / n : ℚ) = 1 / x + 1 / y + 1 / z /-- Mordell's modulo-840 theorem for the Erdős–Straus conjecture: every integer n ≥ 2 whose residue modulo 840 is not one of the six coprime square residues {1, 121, 169, 28",
+      "proof": ".mack/scratch/ErdosStraus/Mordell840.lean",
+      "at": 1795986482461
+    },
+    {
+      "file": "ErdosStraus/Bounded10000.lean",
+      "how": "verify_lean",
+      "theorem": "erdosStraus_le_10000",
+      "summary": "ErdosStrausSol n holds when 4 / n can be written as a sum of three positive unit fractions 1 / x + 1 / y + 1 / z. -/ def ErdosStrausSol (n : ℕ) : Prop := ∃ x y z : ℕ, 0 < x ∧ 0 < y ∧ 0 < z ∧ (4 / n : ℚ) = 1 / x + 1 / y + 1 / z /-- ErdosStrausDistinctSol n holds when 4 / n can be written as a sum of three strictly increasing positive unit fractions 1 / x + 1 / y + 1 / z with 1 ≤ x < y < z. -/ def E",
+      "proof": ".mack/scratch/ErdosStraus/Bounded10000.lean",
+      "at": 1795986831340
+    },
+    {
+      "file": "ErdosStraus/SquareObstruction.lean",
+      "how": "verify_lean",
+      "theorem": "erdosStraus_odd_square_obstruction",
+      "summary": "IsTypeISol n x y z holds when (x, y, z) is a positive Type I solution to 4 / n = 1 / x + 1 / y + 1 / z: x and y are coprime to n, and n divides z. -/ def IsTypeISol (n x y z : ℕ) : Prop := 0 < x ∧ 0 < y ∧ 0 < z ∧ (4 / n : ℚ) = 1 / x + 1 / y + 1 / z ∧ Nat.Coprime x n ∧ Nat.Coprime y n ∧ n ∣ z /-- IsTypeIISol n x y z holds when (x, y, z) is a positive Type II solution to 4 / n = 1 / x + 1 / y + 1 /",
+      "proof": ".mack/scratch/ErdosStraus/SquareObstruction.lean",
+      "at": 1795988706004
+    },
+    {
+      "file": "ErdosStraus/MordellSquares840.lean",
+      "how": "verify_lean",
+      "theorem": "erdosStraus_mordell_squares840",
+      "summary": "ErdosStrausSol n holds when 4 / n can be written as a sum of three positive unit fractions 1 / x + 1 / y + 1 / z. -/ def ErdosStrausSol (n : ℕ) : Prop := ∃ x y z : ℕ, 0 < x ∧ 0 < y ∧ 0 < z ∧ (4 / n : ℚ) = 1 / x + 1 / y + 1 / z /-- Quadratic-Residue Characterization of Mordell's Modulo-840 Theorem: 1. Among residues r < 840, Mordell's six uncovered classes {1, 121, 169, 289, 361, 529} are precisely",
+      "proof": ".mack/scratch/ErdosStraus/MordellSquares840.lean",
+      "at": 1795992969487
+    },
+    {
+      "file": "ErdosStraus/SchinzelObstruction.lean",
+      "how": "verify_lean",
+      "proof": ".mack/scratch/ErdosStraus/SchinzelObstruction.lean",
+      "theorem": "erdosStraus_schinzel_obstruction",
+      "summary": "HasPolyErdosStraus A B holds when the arithmetic progression n(t) = A * t + B is eventually covered by rational-coefficient polynomial unit-fraction formulas: there exist polynomials P, Q, R ∈ ℤ[X], a common positive denominator D > 0, and a threshold T such that for every t ≥ T, x = P(t) / D, y = Q(t) / D, z = R(t) / D are positive integers satisfying 4 / (A * t + B) = 1 / x + 1 / y + 1 / z. -/ d",
+      "at": 1795998324163
+    },
+    {
+      "file": "ErdosStraus/Bounded100000.lean",
+      "how": "verify_lean",
+      "proof": ".mack/scratch/ErdosStraus/Bounded100000.lean",
+      "theorem": "erdosStraus_le_100000",
+      "summary": "ErdosStrausSol n holds when 4 / n can be written as a sum of three positive unit fractions 1 / x + 1 / y + 1 / z. -/ def ErdosStrausSol (n : ℕ) : Prop := ∃ x y z : ℕ, 0 < x ∧ 0 < y ∧ 0 < z ∧ (4 / n : ℚ) = 1 / x + 1 / y + 1 / z /-- ErdosStrausDistinctSol n holds when 4 / n can be written as a sum of three strictly increasing positive unit fractions 1 / x + 1 / y + 1 / z with 1 ≤ x < y < z. -/ def E",
+      "at": 1795999281187
+    },
+    {
+      "file": "ErdosStraus/SolutionBounds.lean",
+      "how": "verify_lean",
+      "proof": ".mack/scratch/ErdosStraus/SolutionBounds.lean",
+      "theorem": "erdosStraus_solution_bounds",
+      "summary": "ErdosStrausSol n holds when 4 / n can be written as a sum of three positive unit fractions 1 / x + 1 / y + 1 / z. -/ def ErdosStrausSol (n : ℕ) : Prop := ∃ x y z : ℕ, 0 < x ∧ 0 < y ∧ 0 < z ∧ (4 / n : ℚ) = 1 / x + 1 / y + 1 / z /-- ErdosStrausSolutionSet n is the set of all ordered triples (x, y, z) ∈ ℕ³ of positive integers satisfying 4 / n = 1 / x + 1 / y + 1 / z (whose cardinality is the Elsholt",
+      "at": 1796000379766
+    },
+    {
+      "file": "ErdosStraus/SignedUnitFractions.lean",
+      "how": "verify_lean",
+      "proof": ".mack/scratch/ErdosStraus/SignedUnitFractions.lean",
+      "theorem": "erdosStraus_signed_unit_fractions",
+      "summary": "ErdosStrausOneMinusDistinctSol n holds when 4 / n can be written with two positive and one subtracted strictly increasing unit fractions 1 / x + 1 / y - 1 / z (1 ≤ x < y < z). -/ def ErdosStrausOneMinusDistinctSol (n : ℕ) : Prop := ∃ x y z : ℕ, 1 ≤ x ∧ x < y ∧ y < z ∧ (4 / n : ℚ) = 1 / x + 1 / y - 1 / z /-- ErdosStrausSignedSol n holds when n > 0 and 4 / n can be written as a signed sum of three u",
+      "at": 1796000964211
+    }
+  ],
+  "updatedAt": 1796000964211
+}
