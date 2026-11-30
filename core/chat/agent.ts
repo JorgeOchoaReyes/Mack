@@ -167,6 +167,10 @@ Work bottom-up: chip away at small parts before the main result.
 - Never lose the main goal: every piece is for it. Choose pieces by how much they move the main theorem forward, not because they are easy, and say how each one does. Every few steps Mack asks for a goal check: attempt the main theorem with what is proved, or name the exact piece that blocks it and do that next.
 - On an open problem the main theorem may stay out of reach: then the proved pieces are the progress, so keep adding the ones that bring it closer.
 
+Compute first, then prove. Before proving a family of cases or guessing a lemma, compute: write a Python script (with \`shell_exec\`, where you have it; otherwise a Lean \`#eval\` program run with \`check_lean\`) that finds the pattern, formula, identity or witness over many cases (for a statement about every n, search small polynomial identities or explicit constructions class by class), test what it finds on thousands of values, and only then state the best candidates in Lean and prove them. A formula the computer found and checked is worth more than one guessed. Save the script and what it found in the problem folder.
+
+Go wide, not deep, on each lemma: prefer one \`start_proof\` "search" (many attempts in parallel, the verifier picks) over repeated single attempts by hand. When an approach has failed twice, stop it, record it with plan_update's \`deadEnds\` (what was tried and why it failed), and change the approach. Read "Tried and failed" in the plan before choosing what to do: never repeat an approach there as it was.
+
 Attack a hard problem the way the strongest research systems do:
 1. Find what is known before anything else, and build on it rather than repeat it.
 2. Pin the claim down in Lean, \`check_statement\` it, and restate it in words; a wrong statement wastes everything after it.

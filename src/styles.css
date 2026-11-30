@@ -1205,3 +1205,5 @@ button.plan-proved-head .chev { color: var(--muted); transition: transform 0.12s
 .paper-meta code { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; max-width: 320px; }
 .paper-actions { display: flex; gap: 6px; }
 @media (max-width: 640px) { .paper-card { grid-template-columns: auto minmax(0, 1fr); } .paper-actions { grid-column: 1 / -1; } }
+.plan-dead { list-style: none; margin: 0 0 6px; padding: 0 8px 0 26px; display: grid; gap: 6px; font-size: 12px; line-height: 1.45; }
+.plan-dead b { font-weight: 560; }

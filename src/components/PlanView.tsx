@@ -52,6 +52,7 @@ export function PlanView({ projectId, onAsk, onClose, onOpenInProve, onOpenRun, 
   const [goalOpen, setGoalOpen] = useState(false);
   const [openSteps, setOpenSteps] = useState<Set<string>>(new Set());
   const [showFinished, setShowFinished] = useState(false);
+  const [showDead, setShowDead] = useState(false);
   const [pathOf, setPathOf] = useState<Proved | null>(null);
   const [shareOf, setShareOf] = useState<Proved | null>(null);
   const writePaper = async () => {
@@ -345,6 +346,25 @@ export function PlanView({ projectId, onAsk, onClose, onOpenInProve, onOpenRun, 
                     <Step key={s.id} step={s} open={openSteps.has(s.id)} onToggle={() => toggle(s.id)} />
                   ))}
                 </ol>
+              )}
+            </>
+          )}
+
+          {(plan.deadEnds?.length ?? 0) > 0 && (
+            <>
+              <button className="plan-group" title="Approaches that were tried and did not work, and why. The assistant reads this list every turn and does not repeat them as they were." onClick={() => setShowDead(!showDead)}>
+                <ChevronRight size={12} style={{ transform: showDead ? "rotate(90deg)" : undefined }} />
+                Tried and failed ({plan.deadEnds!.length})
+              </button>
+              {showDead && (
+                <ul className="plan-dead">
+                  {[...plan.deadEnds!].reverse().map((d) => (
+                    <li key={d.what}>
+                      <b>{d.what}</b>
+                      {d.why && <span className="muted"> — {d.why}</span>}
+                    </li>
+                  ))}
+                </ul>
               )}
             </>
           )}

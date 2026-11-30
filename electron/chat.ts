@@ -18,6 +18,7 @@ import { listWalkthroughs, parseWalkthrough, proofHash, proofsHash, readWalkthro
 import { listSkills, loadSkill, SKILL_DIR } from "../core/chat/skills";
 import { suggestNext, suggestTitle, type Transcript } from "../core/chat/suggestions";
 import { autopilotNext, lastAssistantText, idleAutopilotTurn } from "../core/chat/autopilot";
+import { needsReferee, refereeMessage, refereePlan } from "../core/chat/referee";
 import { projectFiles, pullFromCloud, sendToCloud } from "../core/handoff";
 import { copyDraft, linkDraft, notebookText } from "../core/share";
 import { RESEARCH_DIR, researchSlug } from "../core/research-store";
@@ -103,6 +104,7 @@ export function registerChat(d: Deps): ChatControl {
       args: {
         "goal?": "the problem in one or two plain sentences",
         "outlook?": "where we honestly stand: what is known, how hard it is, what we can realistically aim for",
+        "deadEnds?": "array of {what, why}: approaches tried that failed and why (a lemma that is false, a tactic route that cannot close a goal, a search that found nothing), added to the list kept across sessions so no one tries them again as they were",
         "steps?":
           "array of {id, title, kind, via?, status, why?, result?, verified?}: kind is lean, read, compute, think or write; via is the Mack feature that does it (web, python, construction, lean_check, proof_run, proof_search, ultramath, agents, reminder, pull_request or chat); status is todo, doing, done, stuck or dropped; verified is true only when a Lean verifier accepted the step's proof",
       },
@@ -528,8 +530,22 @@ export function registerChat(d: Deps): ChatControl {
     if (!fresh?.auto || live.has(session.id)) return;
     const idle = failed ? (autoIdle.get(session.id) ?? 0) : idleAutopilotTurn(fresh.messages) ? (autoIdle.get(session.id) ?? 0) + 1 : 0;
     autoIdle.set(session.id, idle);
-    const next = autopilotNext({ plan, failed, extendAsks: autoExtendAsks.get(session.id) ?? 0, lastReply: lastAssistantText(fresh.messages), idle, turn: n });
+    let next = autopilotNext({ plan, failed, extendAsks: autoExtendAsks.get(session.id) ?? 0, lastReply: lastAssistantText(fresh.messages), idle, turn: n });
     if ("stop" in next) return stop(`Autopilot paused: ${next.stop}. If the work is not finished, send a message saying what to do next.`);
+    // A new plan gets a second look before work starts on it (core/chat/referee.ts); a referee that fails is skipped.
+    if (!failed && idle === 0 && needsReferee(plan)) {
+      const checked: Plan = { ...plan, refereedAt: Date.now() };
+      await writePlan(p.folder, checked);
+      plans.set(p.id, checked);
+      send({ sessionId: session.id, event: { type: "status", message: "A referee is checking the new plan before work starts…" } });
+      try {
+        const { model, provider } = settingsFor(fresh);
+        const critique = await refereePlan({ provider, model, problem: p.name, plan });
+        if (critique) next = { message: refereeMessage(critique), extendAsks: next.extendAsks };
+      } catch {
+        // No second look this time; the work goes on.
+      }
+    }
     autoExtendAsks.set(session.id, next.extendAsks);
     autoTurns.set(session.id, n);
     await new Promise((r) => setTimeout(r, failed ? 20_000 : 1500));
