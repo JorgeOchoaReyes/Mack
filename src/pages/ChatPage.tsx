@@ -686,6 +686,7 @@ I am new to this. Explain the problem in plain words, tell me honestly how hard 
             } else setNewChatAuto(on);
           }}
           onPullRequest={projectId ? () => setPanel("review") : undefined}
+          onCloud={projectId ? () => setPanel("cloud") : undefined}
           onPaper={
             projectId
               ? () => {
@@ -1166,7 +1167,7 @@ function CloudPanel({ projectId, sessionId, onClose, onPulled }: { projectId: st
         </button>
       </div>
       <p className="muted small">
-        Hand this problem to the research assistant on GitHub's machines: it keeps working with this computer off, saves after every step, stops itself when its time or budget is up, and opens a pull request with its notebook. Bring the results back here at any time. Only the owner of the Mack repository can do this, with their GitHub account connected.
+        Continue this chat on GitHub's machines: the problem folder, the plan and this conversation go to a research session that picks up where the chat is (on Autopilot), keeps working with this computer off, saves after every step, stops itself when its time or budget is up, and opens a pull request with its notebook. The chat here stops working (Autopilot off) so it runs in one place. Bring the results back here at any time, as a new chat. Only the owner of the Mack repository can do this, with their GitHub account connected.
       </p>
       {error && <div className="notice notice-bad">{error}</div>}
       {note && (
@@ -1207,7 +1208,9 @@ function CloudPanel({ projectId, sessionId, onClose, onPulled }: { projectId: st
             setBusy("send");
             try {
               const r = await api.cloudSend(projectId, sessionId, { hours: Number(hours), budget: Number(budget), effort });
-              setNote({ text: `Handed off on branch ${r.branch}. The session starts in a minute; it opens a pull request when it stops.`, url: r.runs });
+              setNote({ text: `Handed off on branch ${r.branch}. The session starts in a minute; it opens a pull request when it stops. This chat's Autopilot is off.`, url: r.runs });
+              // Show the chat as it is now: stopped, Autopilot off.
+              if (sessionId) onPulled(sessionId);
             } catch (err) {
               setError(errorText(err));
             } finally {
