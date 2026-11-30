@@ -8,6 +8,7 @@ import { dirname, join } from "node:path";
 import { BENCH_SHARE_DIR } from "../core/bench/bench";
 import { buildSite, withAttempts, type SharedResearch, type SharedRun } from "../core/bench/site";
 import { readTrace } from "../core/research-traces";
+import { BENCH_DIR, RUNS_DIR, type ResearchBenchRun } from "../core/research-bench";
 import { emptyProgress, NOTEBOOK, RESEARCH_DIR, type ResearchProblem, type ResearchProgress } from "../core/research-store";
 
 const out = process.argv[2] ?? "_site";
@@ -66,7 +67,22 @@ if (existsSync(RESEARCH_DIR)) {
   }
 }
 
-const files = buildSite(runs, repo, research);
+// Research benchmark runs (research-bench/runs/<id>.json).
+const benchRunsDir = join(BENCH_DIR, RUNS_DIR);
+const researchBench: ResearchBenchRun[] = existsSync(benchRunsDir)
+  ? readdirSync(benchRunsDir)
+      .filter((f) => f.endsWith(".json"))
+      .flatMap((f) => {
+        try {
+          return [JSON.parse(readFileSync(join(benchRunsDir, f), "utf8")) as ResearchBenchRun];
+        } catch (e) {
+          console.warn(`skipping ${f}: ${(e as Error).message}`);
+          return [];
+        }
+      })
+  : [];
+
+const files = buildSite(runs, repo, research, researchBench);
 for (const [path, html] of Object.entries(files)) {
   const file = join(out, path);
   mkdirSync(dirname(file), { recursive: true });

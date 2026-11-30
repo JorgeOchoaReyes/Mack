@@ -1,0 +1,9 @@
+{
+  "slug": "opn-not-square",
+  "title": "Perfect numbers: no square",
+  "goal": "No perfect number is a perfect square: σ(n) = 2n is even, but σ of a square is odd. σ is multiplicative; for an odd prime p, σ(p^(2a)) is a sum of 2a + 1 odd terms, and σ(2^(2a)) = 2^(2a+1) − 1.",
+  "sources": [
+    "https://en.wikipedia.org/wiki/Perfect_number",
+    "https://en.wikipedia.org/wiki/Divisor_function"
+  ]
+}

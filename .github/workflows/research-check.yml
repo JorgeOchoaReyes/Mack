@@ -6,7 +6,7 @@
 name: Research progress
 on:
   pull_request:
-    paths: ["research/**", "scripts/verify-research.ts", "core/research-store.ts", "core/lean/**"]
+    paths: ["research/**", "research-bench/**", "scripts/verify-research.ts", "core/research-store.ts", "core/lean/**"]
   push:
     branches: [main]
     paths: ["research/**"]
@@ -30,7 +30,8 @@ jobs:
         run: |
           if [ "${{ github.event_name }}" = "pull_request" ]; then
             base="origin/${{ github.base_ref }}"
-            dirs=$(git diff --name-only "$base"...HEAD -- research | awk -F/ 'NF>=3 {print $1"/"$2}' | sort -u | tr '\n' ' ')
+            # research-bench/<slug>/ holds problems in the same form; its runs/ folder holds results, not problems.
+            dirs=$(git diff --name-only "$base"...HEAD -- research research-bench | { grep -v '^research-bench/runs/' || true; } | awk -F/ 'NF>=3 {print $1"/"$2}' | sort -u | tr '\n' ' ')
             echo "dirs=$dirs" >> "$GITHUB_OUTPUT"
             if git diff --name-only "$base"...HEAD | grep -qE '^(core/lean/|community/lean/|scripts/verify-research.ts|core/research-store.ts)'; then echo "all=1" >> "$GITHUB_OUTPUT"; fi
           else

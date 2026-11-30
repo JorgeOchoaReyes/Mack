@@ -1,0 +1,6 @@
+{
+  "slug": "es-not-1mod24",
+  "title": "Erdős–Straus: n ≢ 1 (mod 24)",
+  "goal": "4/n is a sum of three unit fractions for every n ≥ 2 with n ≢ 1 (mod 24). Known (Mordell): only residues ≡ 1 mod 24 resist the classical identities. Needs a case split over residues and an identity for each; finding the identities is computation.",
+  "sources": ["https://en.wikipedia.org/wiki/Erd%C5%91s%E2%80%93Straus_conjecture", "L. J. Mordell, Diophantine Equations (1969), pp. 287–290"]
+}

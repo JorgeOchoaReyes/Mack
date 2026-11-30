@@ -1,0 +1,130 @@
+# The research benchmark (research-bench/README.md): one research session on each
+# problem in research-bench/, from scratch, with the same hours and budget each.
+# The run (how far each got, and why its attempts failed) is opened as a pull
+# request adding research-bench/runs/<id>.json, so runs can be compared over time.
+name: Research benchmark
+run-name: "Research benchmark · ${{ inputs.method }} · ${{ (inputs.model == 'custom' && inputs.custom_model || inputs.model) }}"
+on:
+  workflow_dispatch:
+    inputs:
+      provider:
+        description: Provider
+        type: choice
+        options: [cheaperinference, openrouter, fireworks, gemini]
+        default: cheaperinference
+      model:
+        description: Model (pick "custom" to type any other id below)
+        type: choice
+        options: [deepseek-v4.1-flash, gpt-6.1-sol, claude-opus-5.5, custom]
+        default: deepseek-v4.1-flash
+      custom_model:
+        description: Custom model id, as the provider names it (used when Model is "custom")
+        default: ""
+      method:
+        description: Proof method
+        type: choice
+        options: [research, decompose, search, ultramath, single]
+        default: research
+      effort:
+        description: Thinking level
+        type: choice
+        options: [low, medium, high]
+        default: high
+      hours:
+        description: Hours per problem (all problems must fit in 5.5 hours)
+        default: "0.5"
+      budget:
+        description: Budget in USD per problem
+        default: "2"
+      problems:
+        description: Problems to run, comma-separated (empty for all)
+        default: ""
+permissions:
+  contents: write
+  pull-requests: write
+concurrency:
+  group: research-bench
+jobs:
+  bench:
+    # Only the repo's owner may start a run: it spends their model credit.
+    if: github.actor == github.repository_owner && github.triggering_actor == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 355
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Check the inputs
+        shell: bash
+        env:
+          IN_MODEL: ${{ (inputs.model == 'custom' && inputs.custom_model || inputs.model) }}
+          IN_HOURS: ${{ inputs.hours }}
+          IN_PROBLEMS: ${{ inputs.problems }}
+        run: |
+          if [ -z "$IN_MODEL" ] || [ "$IN_MODEL" = custom ]; then echo "::error::Model is \"custom\" but no custom model id was given."; exit 1; fi
+          [[ "$IN_PROBLEMS" =~ ^[a-z0-9,-]*$ ]] || { echo "::error::Problems must be folder names separated by commas."; exit 1; }
+          n=$(if [ -n "$IN_PROBLEMS" ]; then echo "$IN_PROBLEMS" | tr ',' '\n' | grep -c .; else find research-bench -mindepth 2 -maxdepth 2 -name Goal.lean | wc -l; fi)
+          awk -v h="$IN_HOURS" -v n="$n" 'BEGIN { exit !(h > 0 && h * n <= 5.5) }' || { echo "::error::$n problems at $IN_HOURS hours each do not fit in 5.5 hours."; exit 1; }
+      - name: Install elan
+        shell: bash
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache@v4
+        with:
+          path: community/lean/.lake
+          key: community-lake-${{ hashFiles('community/lean/lake-manifest.json', 'community/lean/lean-toolchain') }}
+      - name: Mathlib
+        working-directory: community/lean
+        run: |
+          lake exe cache get
+          lake build Mathlib
+      - name: Lean REPL (as Mack's setup builds it)
+        shell: bash
+        run: |
+          tag=$(cut -d: -f2 community/lean/lean-toolchain)
+          git clone --depth 1 --branch "$tag" https://github.com/leanprover-community/repl community/lean/.mack/repl
+          (cd community/lean/.mack/repl && lake build)
+      - run: npm ci
+      - run: npx tsc -p tsconfig.electron.json
+      - name: Run the benchmark
+        id: bench
+        shell: bash
+        env:
+          IN_PROVIDER: ${{ inputs.provider }}
+          IN_MODEL: ${{ (inputs.model == 'custom' && inputs.custom_model || inputs.model) }}
+          IN_METHOD: ${{ inputs.method }}
+          IN_EFFORT: ${{ inputs.effort }}
+          IN_HOURS: ${{ inputs.hours }}
+          IN_BUDGET: ${{ inputs.budget }}
+          IN_PROBLEMS: ${{ inputs.problems }}
+          FIREWORKS_API_KEY: ${{ secrets.FIREWORKS_API_KEY }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          CHEAPER_INFERENCE_API_KEY: ${{ secrets.CHEAPER_INFERENCE_API_KEY }}
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          node dist-electron/scripts/run-research-bench.js \
+            --provider "$IN_PROVIDER" --model "$IN_MODEL" --method "$IN_METHOD" --effort "$IN_EFFORT" \
+            --hours "$IN_HOURS" --budget "$IN_BUDGET" ${IN_PROBLEMS:+--problems "$IN_PROBLEMS"} \
+            --workspace "$PWD/community/lean" --scratch "$RUNNER_TEMP/mack-research-bench"
+      - name: Open the run as a pull request
+        if: steps.bench.outputs.file != ''
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.MACK_BENCH_TOKEN || github.token }}
+          FILE: ${{ steps.bench.outputs.file }}
+          TITLE: ${{ steps.bench.outputs.title }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          branch="research-bench/${{ github.run_id }}"
+          cp "$FILE" "$RUNNER_TEMP/run.json"
+          git fetch --depth=1 origin main
+          git checkout -f -b "$branch" FETCH_HEAD
+          mkdir -p "$(dirname "$FILE")" && cp "$RUNNER_TEMP/run.json" "$FILE"
+          git add "$FILE"
+          git commit -m "$TITLE"
+          git push origin "$branch"
+          url=$(gh pr create --base main --head "$branch" --title "$TITLE" --body "A research benchmark run: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}. Merge it to keep the run for comparison.") || { echo "::error::Pushed $branch but could not open the pull request (add MACK_BENCH_TOKEN)."; exit 1; }
+          echo "### Pull request: $url" >> "$GITHUB_STEP_SUMMARY"

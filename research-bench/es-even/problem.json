@@ -1,0 +1,6 @@
+{
+  "slug": "es-even",
+  "title": "Erdős–Straus: even n",
+  "goal": "4/n is a sum of three unit fractions when n ≥ 2 is even (n = 2m: 4/n = 1/m + 1/(2m) + 1/(2m)).",
+  "sources": ["https://en.wikipedia.org/wiki/Erd%C5%91s%E2%80%93Straus_conjecture"]
+}
