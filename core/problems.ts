@@ -352,7 +352,7 @@ export function parseConjectureFile(text: string, path: string): { context: stri
 export function titleOf(decl: string, path: string): string {
   const erdos = /^Erdos(\d+)\.erdos_\d+(.*)$/.exec(decl);
   if (erdos) return `Erdős problem ${erdos[1]}${erdos[2] ? ` (${erdos[2].replace(/^\.?variants\.?/, "variant ").replace(/[._]/g, " ").trim()})` : ""}`;
-  const last = decl.split(".").filter((x) => !/^(variants|Variants)$/.test(x));
+  const last = decl.replace(/«[^»]*»/g, "").split(".").filter(Boolean).filter((x) => !/^(variants|Variants)$/.test(x));
   const words = last
     .slice(-2)
     .join(" ")

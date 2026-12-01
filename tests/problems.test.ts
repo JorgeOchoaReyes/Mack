@@ -109,6 +109,8 @@ describe("importing formal-conjectures", () => {
     expect(catalogFileName("FormalConjectures/ErdosProblems/7.lean")).toBe("erdosproblems-7");
     expect(titleOf("Erdos7.erdos_7", "x")).toBe("Erdős problem 7");
     expect(titleOf("Erdos7.erdos_7.variants.easy", "x")).toBe("Erdős problem 7 (variant easy)");
+    // A «quoted» namespace with dots in it is not split into words.
+    expect(titleOf("Arxiv.«2607.05739».x_succ", "x")).toBe("Arxiv x succ");
     expect(splitAttrs('category research open, AMS 5 11, formal_proof using lean4 at "a,b"')).toEqual(["category research open", "AMS 5 11", 'formal_proof using lean4 at "a,b"']);
     expect(kindOfCategory(["category test"])).toBeUndefined();
   });
