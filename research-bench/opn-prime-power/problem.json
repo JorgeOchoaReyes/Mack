@@ -1,0 +1,6 @@
+{
+  "slug": "opn-prime-power",
+  "title": "Perfect numbers: no prime power",
+  "goal": "No prime power is perfect: the proper divisors of p^k sum to (p^k − 1)/(p − 1) < p^k.",
+  "sources": ["https://en.wikipedia.org/wiki/Perfect_number"]
+}

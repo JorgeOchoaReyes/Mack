@@ -1,0 +1,6 @@
+{
+  "slug": "es-3mod4",
+  "title": "Erdős–Straus: n ≡ 3 (mod 4)",
+  "goal": "4/n is a sum of three unit fractions when n ≡ 3 (mod 4). With n = 4k + 3, 4/n = 1/(k+1) + 1/(n(k+1)), and the last term splits in two.",
+  "sources": ["https://en.wikipedia.org/wiki/Erd%C5%91s%E2%80%93Straus_conjecture"]
+}

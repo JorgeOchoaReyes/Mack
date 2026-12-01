@@ -1,4 +1,5 @@
-import { ArrowRight, Check, ChevronDown, FolderOpen, Plus } from "lucide-react";
+import { ArrowRight, Check, ChevronDown, FolderOpen, Plus, Trophy } from "lucide-react";
+import { OpenFromPr } from "../pages/ProblemsPage";
 import { useEffect, useRef, useState } from "react";
 import { api, errorText, type Project } from "../api";
 import { Button } from "./ui";
@@ -91,10 +92,25 @@ export function NewProjectForm({ onCreated, primary }: { onCreated: (p: Project,
 }
 
 /** The current problem at the top of the sidebar: every page in the first group works on it. */
-export function ProjectPicker({ projects, current, onPick, onCreated }: { projects: Project[]; current: Project | undefined; onPick: (id: string) => void; onCreated: (p: Project, description: string) => void }) {
+export function ProjectPicker({ projects, current, onPick, onCreated, onBrowse }: { projects: Project[]; current: Project | undefined; onPick: (id: string) => void; onCreated: (p: Project, description: string) => void; onBrowse?: () => void }) {
   const [open, setOpen] = useState(false);
   const [adding, setAdding] = useState(false);
   const box = useRef<HTMLDivElement>(null);
+  const button = useRef<HTMLButtonElement>(null);
+  // The sidebar scrolls and so clips what pokes out of it: the menu is placed on the window, under the button.
+  const [at, setAt] = useState<{ top: number; left: number; width: number; maxHeight: number } | null>(null);
+  useEffect(() => {
+    if (!open) return;
+    const place = () => {
+      const r = button.current?.getBoundingClientRect();
+      if (!r) return;
+      const width = Math.max(r.width, Math.min(380, window.innerWidth - r.left - 12));
+      setAt({ top: r.bottom + 6, left: r.left, width, maxHeight: Math.max(160, window.innerHeight - r.bottom - 18) });
+    };
+    place();
+    window.addEventListener("resize", place);
+    return () => window.removeEventListener("resize", place);
+  }, [open]);
 
   useEffect(() => {
     const close = (e: MouseEvent) => {
@@ -110,13 +126,13 @@ export function ProjectPicker({ projects, current, onPick, onCreated }: { projec
 
   return (
     <div className="project-picker" ref={box}>
-      <button className="project-current" onClick={() => setOpen(!open)} title={current?.folder}>
+      <button ref={button} className="project-current" onClick={() => setOpen(!open)} title={current?.folder}>
         <span className="project-label">Problem</span>
         <span className="project-name">{current?.name ?? "None yet"}</span>
         <ChevronDown size={14} />
       </button>
       {open && (
-        <div className="project-menu">
+        <div className="project-menu" style={at ? { position: "fixed", top: at.top, left: at.left, width: at.width, maxHeight: at.maxHeight } : undefined}>
           {projects.length > 0 && <div className="project-menu-label">Your problems</div>}
           {projects.map((p) => (
             <button
@@ -128,7 +144,7 @@ export function ProjectPicker({ projects, current, onPick, onCreated }: { projec
                 setOpen(false);
               }}
             >
-              <span>{p.name}</span>
+              <span className="project-option-name">{p.name}</span>
               {p.id === current?.id && <Check size={14} />}
             </button>
           ))}
@@ -141,11 +157,32 @@ export function ProjectPicker({ projects, current, onPick, onCreated }: { projec
                 }}
               />
             ) : (
-              <button className="project-option" onClick={() => setAdding(true)}>
-                <span className="row gap-sm">
-                  <Plus size={14} /> New problem
-                </span>
-              </button>
+              <>
+                <button className="project-option" onClick={() => setAdding(true)}>
+                  <span className="row gap-sm">
+                    <Plus size={14} /> New problem
+                  </span>
+                </button>
+                {onBrowse && (
+                  <button
+                    className="project-option"
+                    onClick={() => {
+                      onBrowse();
+                      setOpen(false);
+                    }}
+                  >
+                    <span className="row gap-sm">
+                      <Trophy size={14} /> Pick an open problem
+                    </span>
+                  </button>
+                )}
+                <OpenFromPr
+                  onOpened={(p) => {
+                    onCreated(p, "");
+                    setOpen(false);
+                  }}
+                />
+              </>
             )}
           </div>
         </div>

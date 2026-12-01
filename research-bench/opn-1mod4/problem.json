@@ -1,0 +1,6 @@
+{
+  "slug": "opn-1mod4",
+  "title": "Odd perfect numbers are 1 mod 4",
+  "goal": "An odd perfect number is ≡ 1 (mod 4). It follows from Euler's form n = p^k·m² with p ≡ k ≡ 1 (mod 4): p^k ≡ 1 and m² ≡ 1 (mod 4). The hardest problem here: Euler's theorem must be proved on the way.",
+  "sources": ["https://en.wikipedia.org/wiki/Perfect_number#Odd_perfect_numbers"]
+}

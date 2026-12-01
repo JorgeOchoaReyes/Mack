@@ -22,6 +22,7 @@ import os from "node:os";
 import { join } from "node:path";
 import { runTurn, type ChatSession, type ToolOutcome } from "../core/chat/agent";
 import { autopilotNext, lastAssistantText, idleAutopilotTurn } from "../core/chat/autopilot";
+import { needsReferee, refereeMessage, refereePlan } from "../core/chat/referee";
 import { execute } from "../core/chat/executor";
 import { describeStatement, normalizePlan, planPrompt, provedBy, readPlan, recordProved, writePlan, type Plan } from "../core/chat/plan";
 import { registerTools, type ToolCall } from "../core/chat/tools";
@@ -150,6 +151,7 @@ async function main(): Promise<void> {
       args: {
         "goal?": "the problem in one or two plain sentences",
         "outlook?": "where we honestly stand: what is known, how hard it is, what we can realistically aim for",
+        "deadEnds?": "array of {what, why}: approaches tried that failed and why (a lemma that is false, a tactic route that cannot close a goal, a search that found nothing), added to the list kept across sessions so no one tries them again as they were",
         "steps?": "array of {id, title, kind, via?, status, why?, result?, verified?}: kind is lean, read, compute, think or write; status is todo, doing, done, stuck or dropped; verified is true only when a Lean verifier accepted the step's proof",
       },
       protected: false,
@@ -277,6 +279,17 @@ async function main(): Promise<void> {
         break;
       }
       extendAsks = next.extendAsks;
+      // A new plan gets a second look before work starts on it; a referee that fails is skipped.
+      if (!failed && idle === 0 && needsReferee(plan)) {
+        const fresh = plan;
+        await savePlan({ ...plan, refereedAt: Date.now() });
+        const critique = await refereePlan({ provider: chat, model, problem: problem.title, plan: fresh, signal: ctl.signal }).catch(() => "");
+        if (critique) {
+          console.log("  referee checked the new plan");
+          say(refereeMessage(critique));
+          continue;
+        }
+      }
       say(next.message);
       if (failed) await new Promise((r) => setTimeout(r, 20_000));
     }

@@ -128,7 +128,8 @@ export async function sendToCloud(
 export async function latestSource(token: string, slug: string, f: Fetcher = fetch): Promise<{ ref: string; label: string; url?: string }> {
   const repo = `/repos/${HANDOFF.owner}/${HANDOFF.repo}`;
   const pulls = await gh<{ number: number; html_url: string; head: { ref: string; sha: string }; updated_at: string }[]>(token, "GET", `${repo}/pulls?state=open&per_page=100&sort=updated&direction=desc`, undefined, f);
-  const mine = pulls.filter((p) => p.head.ref.startsWith(`research/${slug}-`));
+  // A cloud session's pull request (research/<slug>-<run>), or work shared from Mack (research-share/<slug>-<time>).
+  const mine = pulls.filter((p) => p.head.ref.startsWith(`research/${slug}-`) || p.head.ref.startsWith(`research-share/${slug}-`));
   if (mine.length) return { ref: mine[0].head.sha, label: `pull request #${mine[0].number}`, url: mine[0].html_url };
   return { ref: "main", label: "main" };
 }
@@ -139,12 +140,18 @@ export async function latestSource(token: string, slug: string, f: Fetcher = fet
  */
 export async function pullFromCloud(o: { token: string; folder: string; slug: string }, f: Fetcher = fetch): Promise<{ from: string; url?: string; files: string[]; session?: ChatSession }> {
   await assertOwner(o.token, f);
-  const repo = `/repos/${HANDOFF.owner}/${HANDOFF.repo}`;
   const src = await latestSource(o.token, o.slug, f);
+  const got = await pullNotebook({ token: o.token, repo: `${HANDOFF.owner}/${HANDOFF.repo}`, ref: src.ref, slug: o.slug, folder: o.folder, label: src.label }, f);
+  return { from: src.label, ...(src.url ? { url: src.url } : {}), ...got };
+}
+
+/** research/<slug>/notebook/ at one commit of a repository, written into a folder; its conversation is returned, not written. */
+export async function pullNotebook(o: { token: string; repo: string; ref: string; slug: string; folder: string; label: string }, f: Fetcher = fetch): Promise<{ files: string[]; session?: ChatSession }> {
+  const repo = `/repos/${o.repo}`;
   const prefix = `${RESEARCH_DIR}/${o.slug}/${NOTEBOOK}/`;
-  const tree = await gh<{ tree: { path: string; type: string; sha: string; size?: number }[]; truncated: boolean }>(o.token, "GET", `${repo}/git/trees/${encodeURIComponent(src.ref)}?recursive=1`, undefined, f);
+  const tree = await gh<{ tree: { path: string; type: string; sha: string; size?: number }[]; truncated: boolean }>(o.token, "GET", `${repo}/git/trees/${encodeURIComponent(o.ref)}?recursive=1`, undefined, f);
   const wanted = tree.tree.filter((t) => t.type === "blob" && t.path.startsWith(prefix) && (t.size ?? 0) <= MAX_FILE);
-  if (!wanted.length) throw new Error(`No research notebook for ${o.slug} on ${src.label} yet: run a session first.`);
+  if (!wanted.length) throw new Error(`No research notebook for ${o.slug} on ${o.label} yet: run a session first.`);
   // Every path must stay inside the project folder, whatever the tree says: all are checked before anything is written.
   const targets = new Map<string, string>();
   for (const t of wanted) {
@@ -166,5 +173,34 @@ export async function pullFromCloud(o: { token: string; folder: string; slug: st
     await writeFile(target, content);
     files.push(rel);
   }
-  return { from: src.label, ...(src.url ? { url: src.url } : {}), files, ...(session ? { session } : {}) };
+  return { files, ...(session ? { session } : {}) };
+}
+
+/** A pull request number from what a person pastes: a URL of a pull request on the Mack repo, `#123` or `123`. */
+export function prNumber(text: string): number | undefined {
+  const t = text.trim();
+  const url = /^https:\/\/github\.com\/([\w.-]+)\/([\w.-]+)\/pull\/(\d+)/i.exec(t);
+  if (url) return url[1].toLowerCase() === HANDOFF.owner.toLowerCase() && url[2].toLowerCase() === HANDOFF.repo.toLowerCase() ? Number(url[3]) : undefined;
+  const n = /^#?(\d+)$/.exec(t);
+  return n ? Number(n[1]) : undefined;
+}
+
+/**
+ * What an open (or merged) pull request on the Mack repo holds for one research problem: the problem folder it
+ * changes, its problem.json, and the commit to read it at (the head of the pull request, on whichever fork it is).
+ */
+export async function researchPr(token: string, number: number, f: Fetcher = fetch): Promise<{ slug: string; problem: ResearchProblem; repo: string; ref: string; url: string; state: string }> {
+  const repo = `/repos/${HANDOFF.owner}/${HANDOFF.repo}`;
+  const pr = await gh<{ html_url: string; state: string; merged_at: string | null; head: { sha: string; repo: { full_name: string } | null } }>(token, "GET", `${repo}/pulls/${number}`, undefined, f);
+  const changed = await gh<{ filename: string }[]>(token, "GET", `${repo}/pulls/${number}/files?per_page=100`, undefined, f);
+  const slugs = [...new Set(changed.map((c) => /^research\/([a-z0-9][a-z0-9-]*)\//.exec(c.filename)?.[1]).filter((x): x is string => !!x))];
+  if (!slugs.length) throw new Error(`Pull request #${number} changes no research problem (research/<problem>/).`);
+  if (slugs.length > 1) throw new Error(`Pull request #${number} changes several research problems (${slugs.join(", ")}); Mack opens one at a time.`);
+  // A merged pull request's branch may be gone: read its merge on main instead.
+  const merged = !!pr.merged_at;
+  const from = merged || !pr.head.repo ? `${HANDOFF.owner}/${HANDOFF.repo}` : pr.head.repo.full_name;
+  const ref = merged ? "main" : pr.head.sha;
+  const file = await gh<{ content: string }>(token, "GET", `/repos/${from}/contents/${RESEARCH_DIR}/${slugs[0]}/problem.json?ref=${encodeURIComponent(ref)}`, undefined, f);
+  const problem = JSON.parse(Buffer.from(file.content, "base64").toString("utf8")) as ResearchProblem;
+  return { slug: slugs[0], problem, repo: from, ref, url: pr.html_url, state: merged ? "merged" : pr.state };
 }

@@ -31,7 +31,8 @@ import type { OpenAICompatibleProvider } from "../core/model/openai-compatible";
 import type { BenchMethod, BenchResult, BenchRun } from "../core/bench/bench";
 import type { Lemma } from "../core/prepare";
 import { axiomsProbe, emptyProgress, goalName, lemmaFileProblem, lemmasFile, RESEARCH_DIR, researchStatus, type ResearchLemma, type ResearchProblem, type ResearchProgress, type ResearchSession } from "../core/research-store";
-import { keepTrace } from "../core/research-traces";
+import { keepTrace, readTrace } from "../core/research-traces";
+import { reportMarkdown, sessionReport } from "../core/research-report";
 import { benchOne } from "../electron/bench-run";
 import type { Settings } from "../electron/main";
 import { cloudHost, keyOf } from "./cloud-host";
@@ -266,6 +267,8 @@ void (async () => {
       `| Lemmas | ${newLemmas.length} new, ${progress.lemmas.length} in all |`,
       "",
       ...newLemmas.map((l) => `- \`${l.name}\``),
+      "",
+      ...(trace ? [reportMarkdown("What went wrong", sessionReport(readTrace(join(dir, trace))))] : []),
     ].join("\n"),
   );
   out("status", status);

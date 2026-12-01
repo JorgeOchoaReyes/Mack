@@ -1,0 +1,6 @@
+{
+  "slug": "nicomachus",
+  "title": "Nicomachus's theorem",
+  "goal": "The sum of the first n cubes is the square of the sum of the first n numbers. A warm-up: any working setup should prove it.",
+  "sources": ["https://en.wikipedia.org/wiki/Squared_triangular_number"]
+}

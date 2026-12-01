@@ -40,8 +40,36 @@ export type Plan = {
   steps: PlanStep[];
   /** What Lean accepted, newest last. Only Mack writes this; `plan_update` cannot. */
   proved?: Proved[];
+  /**
+   * Approaches that were tried and failed, with why: kept across sessions so no session repeats them as they were.
+   * `plan_update` only adds to it; a step marked stuck with a result is added on its own.
+   */
+  deadEnds?: DeadEnd[];
+  /** When a second look (the plan referee) last checked this plan; Autopilot asks for one on each new plan. */
+  refereedAt?: number;
   updatedAt: number;
 };
+
+/** An approach that did not work, and why, so it is not tried again as it was. */
+export type DeadEnd = { what: string; why: string; at: number };
+
+/** The most dead ends a plan keeps (the oldest go first). */
+export const MAX_DEAD_ENDS = 40;
+
+/** `current` with `added` recorded: one entry per approach (the same words update it), newest last, at most MAX_DEAD_ENDS. */
+export function addDeadEnds(current: DeadEnd[] | undefined, added: { what: string; why: string }[], now = Date.now()): DeadEnd[] | undefined {
+  const out = [...(current ?? [])];
+  for (const a of added) {
+    const what = a.what.trim().slice(0, 300);
+    const why = a.why.trim().slice(0, 600);
+    if (!what) continue;
+    const i = out.findIndex((d) => d.what.toLowerCase() === what.toLowerCase());
+    if (i >= 0) out.splice(i, 1);
+    out.push({ what, why, at: now });
+  }
+  const kept = out.slice(-MAX_DEAD_ENDS);
+  return kept.length ? kept : undefined;
+}
 
 /**
  * A statement a Lean verifier accepted in this problem. Mack records it from the verifier's own
@@ -109,7 +137,19 @@ export async function readPlan(root: string): Promise<Plan> {
     const raw = JSON.parse(await readFile(planPath(root), "utf8")) as Record<string, unknown>;
     const plan = normalizePlan(raw, EMPTY_PLAN);
     const proved = storedProved(raw.proved);
-    return { ...plan, ...(proved ? { proved } : {}), updatedAt: typeof raw.updatedAt === "number" ? raw.updatedAt : plan.updatedAt };
+    const deadEnds = Array.isArray(raw.deadEnds)
+      ? raw.deadEnds.flatMap((d): DeadEnd[] => {
+          const x = (d && typeof d === "object" ? d : {}) as Record<string, unknown>;
+          return typeof x.what === "string" ? [{ what: x.what, why: typeof x.why === "string" ? x.why : "", at: typeof x.at === "number" ? x.at : 0 }] : [];
+        })
+      : undefined;
+    return {
+      ...plan,
+      ...(proved ? { proved } : {}),
+      ...(deadEnds?.length ? { deadEnds } : {}),
+      ...(typeof raw.refereedAt === "number" ? { refereedAt: raw.refereedAt } : {}),
+      updatedAt: typeof raw.updatedAt === "number" ? raw.updatedAt : plan.updatedAt,
+    };
   } catch {
     return EMPTY_PLAN;
   }
@@ -161,12 +201,30 @@ export function normalizePlan(raw: unknown, current: Plan): Plan {
       ];
     });
   }
+  // Dead ends: the ones the call names, and every step now stuck with a result that says why. The list only grows.
+  let rawDead = o.deadEnds;
+  if (typeof rawDead === "string") {
+    try {
+      rawDead = JSON.parse(rawDead);
+    } catch {
+      rawDead = [];
+    }
+  }
+  const named = (Array.isArray(rawDead) ? rawDead : []).flatMap((d): { what: string; why: string }[] => {
+    const x = (d && typeof d === "object" ? d : {}) as Record<string, unknown>;
+    const what = text(x.what, 300);
+    return what ? [{ what, why: text(x.why, 600) ?? "" }] : [];
+  });
+  const stuck = steps.filter((st) => st.status === "stuck" && st.result && !current.steps.some((c) => c.id === st.id && c.status === "stuck")).map((st) => ({ what: st.title, why: st.result ?? "" }));
+  const deadEnds = addDeadEnds(current.deadEnds, [...named, ...stuck]);
   return {
     goal: text(o.goal, 800) ?? current.goal,
     outlook: text(o.outlook, 1500) ?? current.outlook,
     steps,
     // Kept from the current plan whatever the call says: only a verifier's verdict adds to it.
     ...(current.proved ? { proved: current.proved } : {}),
+    ...(deadEnds ? { deadEnds } : {}),
+    ...(current.refereedAt ? { refereedAt: current.refereedAt } : {}),
     updatedAt: Date.now(),
   };
 }
@@ -194,7 +252,10 @@ A good plan mixes these: understand and read first, compute to build intuition, 
   const proved = plan.proved?.length
     ? `\n\nProved (recorded by Mack from the verifier, newest last):\n${plan.proved.map((p) => `- ${p.theorem ?? "(theorem)"} in ${p.file}, by ${p.how === "proof_run" ? `proof run ${p.proof ?? ""}`.trim() : `verify_lean${p.proof ? ` of ${p.proof}` : ""}`}`).join("\n")}`
     : "";
-  if (!plan.goal && !plan.steps.length) return `${how}\n\n${tell}\n\nThere is no plan yet.${proved}`;
+  const dead = plan.deadEnds?.length
+    ? `\n\nTried and failed (do not repeat these as they were; change the approach, or say what is different this time):\n${plan.deadEnds.map((d) => `- ${d.what}${d.why ? `: ${d.why}` : ""}`).join("\n")}`
+    : "";
+  if (!plan.goal && !plan.steps.length) return `${how}\n\n${tell}\n\nThere is no plan yet.${proved}${dead}`;
   const steps = plan.steps.map((s) => `- [${s.status}${s.verified ? ", verified" : ""}] (${s.kind}${s.via ? ` via ${s.via}` : ""}) ${s.id}: ${s.title}${s.result ? ` — ${s.result}` : ""}`).join("\n");
-  return `${how}\n\n${tell}\n\nThe current plan:\nGoal: ${plan.goal || "(not set)"}\nOutlook: ${plan.outlook || "(not set)"}\nSteps:\n${steps || "(none)"}${proved}`;
+  return `${how}\n\n${tell}\n\nThe current plan:\nGoal: ${plan.goal || "(not set)"}\nOutlook: ${plan.outlook || "(not set)"}\nSteps:\n${steps || "(none)"}${proved}${dead}`;
 }

@@ -46,13 +46,21 @@ export function maskStrings(x: unknown): unknown {
 export type ShareDraft = { files: Record<string, string | Buffer>; title: string; body: string };
 
 /** The problem as research/<slug>/problem.json holds it. */
-export function shareProblem(o: { slug: string; title: string; plan: Plan; link?: ResearchProblem["link"]; contributor?: string }): ResearchProblem {
+export function shareProblem(o: { slug: string; title: string; plan: Plan; link?: ResearchProblem["link"]; contributor?: string; catalog?: string; solution?: string }): ResearchProblem {
   const goal = o.plan.goal.trim() || o.title;
-  return { slug: o.slug, title: o.title, goal, ...(o.contributor ? { by: o.contributor } : {}), ...(o.link ? { link: o.link } : {}) };
+  return {
+    slug: o.slug,
+    title: o.title,
+    goal,
+    ...(o.contributor ? { by: o.contributor } : {}),
+    ...(o.catalog ? { catalog: o.catalog } : {}),
+    ...(o.catalog && o.solution ? { solution: o.solution } : {}),
+    ...(o.link ? { link: o.link } : {}),
+  };
 }
 
 /** Everything a "copy" pull request adds under research/<slug>/: the problem, the folder as its notebook, and the chat. */
-export function copyDraft(o: { slug: string; title: string; plan: Plan; folder: Record<string, string | Buffer>; chat?: string; session?: string; contributor: string }): ShareDraft {
+export function copyDraft(o: { slug: string; title: string; plan: Plan; folder: Record<string, string | Buffer>; chat?: string; session?: string; contributor: string; catalog?: string; solution?: string }): ShareDraft {
   const files: Record<string, string | Buffer> = { "problem.json": `${JSON.stringify(shareProblem(o), null, 2)}\n` };
   for (const [path, text] of Object.entries(o.folder)) files[`notebook/${path}`] = text;
   if (o.chat) files["notebook/CHAT.md"] = maskSecrets(o.chat);
@@ -61,10 +69,18 @@ export function copyDraft(o: { slug: string; title: string; plan: Plan; folder: 
   const proved = o.plan.proved ?? [];
   return {
     files,
-    title: `Research: ${o.title}`,
+    title: o.catalog && o.solution ? `Solved: ${o.title}` : `Research: ${o.title}`,
     body: [
       `Work on **${o.title}** shared from Mack by @${o.contributor}.`,
       "",
+      ...(o.catalog
+        ? [
+            o.solution
+              ? `This claims to **solve catalogue problem \`${o.catalog}\`**: \`${o.solution}\` is the proof. CI checks it against the catalogue's statement as main holds it; once merged, the site credits @${o.contributor}.`
+              : `This is work on catalogue problem \`${o.catalog}\`: once merged, the site credits @${o.contributor} for the results Lean verified.`,
+            "",
+          ]
+        : []),
       `Goal: ${shareProblem(o).goal}`,
       "",
       proved.length
