@@ -9,6 +9,7 @@ import { researchStatus, type ResearchProblem, type ResearchProgress } from "../
 import type { TraceAttempt } from "../research-traces";
 import { mergeReports, sessionReport, type SessionReport } from "../research-report";
 import { benchScore, type ResearchBenchRun } from "../research-bench";
+import { credits, KIND_LABEL, PARTIAL_CAP, PARTIAL_POINTS, type CatalogEntry, type ProblemStatus } from "../problems";
 import { maskSecrets } from "../secrets";
 import type { Plan } from "../chat/plan";
 import { tooManyModelErrors, attemptKinds, BENCH_BASICS, BENCH_SETS, problemInWords, problemOrigin, protocolLabel, protocolOf, LOG_LIMITS, WITHIN, harnessLabel, METHOD_LABELS, MODEL_ERROR_LIMIT, modelCalls, servedOthers, thinkingReturned, FAILURES, failureBreakdown, publishedScore, RECENT_SET, RECENT_YEARS, runMetrics, solvedWithin, summarize, timelineOf, topErrors, tracesUrl, type AttemptLog, type BenchResult, type BenchRun } from "./bench";
@@ -1070,6 +1071,79 @@ const provedCount = (r: SharedResearch) => r.plan?.proved?.length ?? 0;
 
 const STATUS_LABEL = { solved: "Solved", partial: "Partial results", open: "Open" } as const;
 
+/** The catalogue problems a research folder is on, with what it claims and what Lean verified: for credit. */
+export function catalogWork(research: SharedResearch[]): { slug: string; by?: string; catalog?: string; solution?: string; proved: number; at: number }[] {
+  return research
+    .filter((r) => r.problem.catalog)
+    .map((r) => {
+      const goal = r.plan?.proved?.find((p) => p.file === "Goal.lean") as { at?: number } | undefined;
+      return {
+        slug: r.problem.slug,
+        by: r.problem.by,
+        catalog: r.problem.catalog,
+        solution: r.problem.solution,
+        proved: (r.plan?.proved?.length ?? 0) + r.progress.lemmas.length,
+        at: goal?.at ?? Number.MAX_SAFE_INTEGER,
+      };
+    })
+    .sort((a, b) => a.at - b.at || a.slug.localeCompare(b.slug));
+}
+
+/** problems-status.json: who solved or worked on each catalogue problem (the app's Problems page reads it). */
+export function problemStatus(research: SharedResearch[], catalog: CatalogEntry[]): ProblemStatus {
+  const index = new Map(catalog.map((e) => [e.id, e]));
+  const { solvedBy } = credits(catalogWork(research), index);
+  const out: ProblemStatus = {};
+  for (const w of catalogWork(research)) {
+    if (!w.catalog || !index.has(w.catalog)) continue;
+    const cur = out[w.catalog] ?? { slug: w.slug };
+    const s = solvedBy.get(w.catalog);
+    if (s) Object.assign(cur, { solvedBy: s.login, slug: s.slug });
+    if (w.by && s?.login !== w.by) cur.workedOnBy = [...new Set([...(cur.workedOnBy ?? []), w.by])];
+    out[w.catalog] = cur;
+  }
+  return out;
+}
+
+/** The problem catalogue on the site: what has been solved and by whom, work in progress, and the contributors' standings. */
+export function problemsPage(research: SharedResearch[], catalog: CatalogEntry[], repo: string): string {
+  const index = new Map(catalog.map((e) => [e.id, e]));
+  const work = catalogWork(research);
+  const { standings, solvedBy } = credits(work, index);
+  const solved = [...solvedBy].map(([id, s]) => ({ e: index.get(id)!, ...s }));
+  const progress = work.filter((w) => w.catalog && index.has(w.catalog) && !(solvedBy.get(w.catalog)?.slug === w.slug) && w.proved > 0);
+  const who = (login: string) => `<a href="https://github.com/${esc(login)}">@${esc(login)}</a>`;
+  const counts = (["open", "known", "exercise"] as const).map((k) => `${catalog.filter((e) => e.kind === k).length.toLocaleString("en-US")} ${KIND_LABEL[k].toLowerCase()}s`).join(", ");
+  return page(
+    "Problems · Mack benchmark",
+    `<section class="hero compact"><h1>Problems</h1>
+<p class="muted">${catalog.length.toLocaleString("en-US")} problems stated in Lean (${counts}), from <a href="https://github.com/google-deepmind/formal-conjectures">formal-conjectures</a>. Pick one in Mack (Problems), work on it, and share it: CI checks a solution against the catalogue's statement with Lean, and once the pull request is merged it is credited here.</p>
+<div class="kpis">${kpi(String(solved.length), "solved with Mack")}${kpi(String(standings.length), "contributors")}${kpi(String(progress.length), "in progress")}</div></section>
+<section class="reveal"><h2>Solved</h2>${
+      solved.length
+        ? `<div class="scroll"><table><thead><tr><th>Problem</th><th>Kind</th><th>Points</th><th>Solved by</th></tr></thead><tbody>${solved
+            .map((s) => `<tr><td><a href="research/${esc(s.slug)}.html">${esc(s.e.title)}</a> <code class="small">${esc(s.e.decl)}</code></td><td>${esc(KIND_LABEL[s.e.kind])}</td><td>${s.e.points}</td><td>${who(s.login)}</td></tr>`)
+            .join("\n")}</tbody></table></div>`
+        : '<p class="muted">Nothing solved yet. The first one is yours.</p>'
+    }</section>
+<section class="reveal"><h2>Standings</h2><p class="muted small">A solved problem scores its points (open ${catalog.find((e) => e.kind === "open")?.points ?? 100}, known result ${catalog.find((e) => e.kind === "known")?.points ?? 20}, exercise ${catalog.find((e) => e.kind === "exercise")?.points ?? 5}); work on a problem not yet solved scores ${PARTIAL_POINTS} per result Lean verified, up to ${PARTIAL_CAP}.</p>${
+      standings.length
+        ? `<div class="scroll"><table><thead><tr><th>#</th><th>Contributor</th><th>Points</th><th>Solved</th><th>Partial results</th></tr></thead><tbody>${standings
+            .map((c, i) => `<tr><td>${i + 1}</td><td>${who(c.login)}</td><td><b>${c.points}</b></td><td class="wrap">${c.solved.map((x) => `<a href="research/${esc(x.slug)}.html">${esc(x.title)}</a>`).join(", ")}</td><td class="wrap">${c.partial.map((x) => `<a href="research/${esc(x.slug)}.html">${esc(x.title)}</a> (${x.proved})`).join(", ")}</td></tr>`)
+            .join("\n")}</tbody></table></div>`
+        : '<p class="muted">No contributors yet.</p>'
+    }</section>
+${
+  progress.length
+    ? `<section class="reveal"><h2>In progress</h2><ul class="bullets">${progress.map((w) => `<li><a href="research/${esc(w.slug)}.html">${esc(index.get(w.catalog!)!.title)}</a>: ${w.proved} result${w.proved === 1 ? "" : "s"} verified${w.by ? `, by ${who(w.by)}` : ""}</li>`).join("\n")}</ul></section>`
+    : ""
+}
+<p class="note">The catalogue and how credit works: <a href="${esc(repo)}/tree/main/problems">problems/README.md</a>.</p>`,
+    "",
+    repo,
+  );
+}
+
 /** The research overview: one card per problem, with its status and what Lean has verified so far. */
 export function researchPage(items: SharedResearch[], repo: string): string {
   const cards = items
@@ -1088,7 +1162,7 @@ export function researchPage(items: SharedResearch[], repo: string): string {
     `<section class="hero compact"><h1>Research</h1>
 <p class="muted">Long-running work on hard and open problems, in sessions on GitHub's machines. Only what Lean verified counts: every lemma here was checked again by CI, with no <code>sorry</code> and only the standard axioms.</p></section>
 <section class="reveal">${cards || '<p class="muted">No research problems yet.</p>'}</section>
-<p class="note">How it works and how to add a problem: <a href="${esc(repo)}/tree/main/research">research/README.md</a>. How well each setup does at research: <a href="research-bench.html">the research benchmark</a>.</p>`,
+<p class="note">How it works and how to add a problem: <a href="${esc(repo)}/tree/main/research">research/README.md</a>. How well each setup does at research: <a href="research-bench.html">the research benchmark</a>. Problems to pick, and who solved what: <a href="problems.html">Problems</a>.</p>`,
     "",
     repo,
   );
@@ -1211,6 +1285,7 @@ export function researchProblemPage(item: SharedResearch, repo: string): string 
 <section class="hero compact" style="padding:14px 0 4px"><h1 style="font-size:30px">${esc(problem.title)} <span class="pill ${status === "solved" ? "ok" : status === "partial" ? "warn" : ""}">${STATUS_LABEL[status]}</span></h1>
 <p>${esc(problem.goal)}</p>
 ${problem.by ? `<p class="small muted">Shared by <a href="https://github.com/${esc(problem.by)}">@${esc(problem.by)}</a></p>` : ""}
+${problem.catalog ? `<p>${problem.solution ? `<span class="pill ok">Solved</span> Catalogue problem <code>${esc(problem.catalog)}</code>, proved in <a href="${esc(repo)}/blob/main/research/${esc(problem.slug)}/${esc(problem.solution)}">${esc(problem.solution)}</a>${problem.by ? ` by <a href="https://github.com/${esc(problem.by)}">@${esc(problem.by)}</a>` : ""}; CI checked it against the catalogue's statement.` : `Work on catalogue problem <code>${esc(problem.catalog)}</code>.`} <a href="../problems.html">All problems</a></p>` : ""}
 ${item.papers?.length ? `<p>Paper: ${item.papers.map((f) => `<a href="${esc(repo)}/raw/main/research/${esc(problem.slug)}/${esc(f)}">${esc(f.split("/").pop() ?? f)}</a>`).join(" · ")} <span class="small muted">(written by Mack from what Lean verified; the Lean is in its appendix)</span></p>` : ""}
 ${problem.link ? `<p>The work is kept in <a href="${esc(problem.link.url)}">${esc(problem.link.repo)}</a>, by ${esc(problem.link.contributor)}. Mack links to it and does not check it.</p>` : ""}
 ${problem.sources?.length ? `<p class="small muted">Sources: ${problem.sources.map((s) => (/^https?:/.test(s) ? `<a href="${esc(s)}">${esc(s)}</a>` : esc(s))).join(" · ")}</p>` : ""}</section>
@@ -1226,8 +1301,15 @@ ${item.traces ? reportHtml(mergeReports(Object.values(item.traces).map(sessionRe
   );
 }
 
-export function buildSite(runs: SharedRun[], repo: string, research: SharedResearch[] = [], researchBench: ResearchBenchRun[] = []): Record<string, string> {
-  const files: Record<string, string> = { "index.html": indexPage(runs, repo), "methodology.html": methodologyPage(repo), "research.html": researchPage(research, repo), "research-bench.html": researchBenchPage(researchBench, repo) };
+export function buildSite(runs: SharedRun[], repo: string, research: SharedResearch[] = [], researchBench: ResearchBenchRun[] = [], catalog: CatalogEntry[] = []): Record<string, string> {
+  const files: Record<string, string> = {
+    "index.html": indexPage(runs, repo),
+    "methodology.html": methodologyPage(repo),
+    "research.html": researchPage(research, repo),
+    "research-bench.html": researchBenchPage(researchBench, repo),
+    "problems.html": problemsPage(research, catalog, repo),
+    "problems-status.json": `${JSON.stringify(problemStatus(research, catalog))}\n`,
+  };
   for (const r of research) files[`research/${r.problem.slug}.html`] = researchProblemPage(r, repo);
   for (const r of research) {
     for (const [id, attempts] of Object.entries(r.traces ?? {})) files[`research/${r.problem.slug}/trace-${id}.html`] = researchTracePage(r, id, attempts, repo);

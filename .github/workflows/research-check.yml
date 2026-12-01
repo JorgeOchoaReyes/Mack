@@ -53,11 +53,23 @@ jobs:
           lake build Mathlib
       - run: npm ci
       - run: npx tsc -p tsconfig.electron.json
+      # A claimed solution of a catalogue problem is checked against the base branch's catalogue, not this change's.
+      - name: The catalogue as the base branch holds it
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/base"
+          if git cat-file -e "origin/${{ github.base_ref }}:problems/index.json" 2>/dev/null; then
+            git archive "origin/${{ github.base_ref }}" problems | tar -x -C "$RUNNER_TEMP/base"
+          fi
+          echo "CATALOG=$RUNNER_TEMP/base/problems" >> "$GITHUB_ENV"
       - name: Check with Lean
         shell: bash
         env:
           DIRS: ${{ steps.problems.outputs.dirs }}
           ALL: ${{ steps.problems.outputs.all }}
+          PR_AUTHOR: ${{ github.event.pull_request.user.login }}
+          REPO_OWNER: ${{ github.repository_owner }}
         run: |
           if [ -n "$ALL" ]; then
             node dist-electron/scripts/verify-research.js community/lean

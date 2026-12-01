@@ -19,9 +19,10 @@ import { listSkills, loadSkill, SKILL_DIR } from "../core/chat/skills";
 import { suggestNext, suggestTitle, type Transcript } from "../core/chat/suggestions";
 import { autopilotNext, lastAssistantText, idleAutopilotTurn } from "../core/chat/autopilot";
 import { needsReferee, refereeMessage, refereePlan } from "../core/chat/referee";
-import { projectFiles, pullFromCloud, sendToCloud } from "../core/handoff";
+import { prNumber, projectFiles, pullFromCloud, pullNotebook, researchPr, sendToCloud } from "../core/handoff";
 import { copyDraft, linkDraft, notebookText } from "../core/share";
-import { RESEARCH_DIR, researchSlug } from "../core/research-store";
+import { NOTEBOOK, RESEARCH_DIR, researchSlug, type ResearchProblem } from "../core/research-store";
+import { CATALOG_URL, GOAL_FILE, goalOf, PICK_FILE, problemReadme, SOLUTION_FILE, startPlan, STATUS_URL, type CatalogFile, type CatalogIndex, type ProblemStatus } from "../core/problems";
 import { assemblePaper, listPapers, PAPER_PROMPT, paperRequest, parsePaper, savePaper, unmentioned, type PaperItem, type PaperParts } from "../core/paper";
 import { confine, imageDataUrl, imageType, MAX_IMAGE_BYTES, pdfText, registerTools, SUB_AGENT_TOOLS, toolSpecs, truncate, type ToolCall } from "../core/chat/tools";
 import { changes, fileDiff, initRepo, isRepo } from "../core/git";
@@ -148,6 +149,26 @@ export function registerChat(d: Deps): ChatControl {
     const clean = String(name).trim().replace(/[<>:"/\\|?*\u0000-\u001f]/g, "").slice(0, 60);
     if (!clean) throw new Error(`give the ${what} a name`);
     return clean;
+  };
+
+  /** The catalogue entry a problem folder was picked from (PICK_FILE), if it was. */
+  const catalogOf = (folder: string): { id: string } | undefined => {
+    try {
+      const x = JSON.parse(readFileSync(join(folder, PICK_FILE), "utf8")) as { id?: unknown };
+      return typeof x.id === "string" && x.id ? { id: x.id } : undefined;
+    } catch {
+      return undefined;
+    }
+  };
+
+  /** A new problem folder under PROJECTS_ROOT named after `name`, numbered if that name is taken. */
+  const freshFolder = (name: string): { name: string; folder: string } => {
+    const base = cleanName(name, "problem");
+    for (let i = 1; ; i++) {
+      const n = i === 1 ? base : `${base} ${i}`;
+      const folder = join(PROJECTS_ROOT, n);
+      if (!existsSync(folder) && !projects().some((p) => p.folder === folder)) return { name: n, folder };
+    }
   };
 
   const loadSession = (projectId: string, id: string): ChatSession | null => {
@@ -1135,6 +1156,17 @@ export function registerChat(d: Deps): ChatControl {
       const mack = await openCommunityPr(token, target, slug, (free, login) => linkDraft({ slug: free, title: p.name, plan, repo: repo.repo, url: repo.repoUrl, contributor: login }), "research-link");
       return { url: mack.url, slug: mack.slug, ...(own ? { own } : {}), repo: repo.repo, private: repo.private, ...(paper ? { paper } : {}) };
     }
+    // A problem picked from the catalogue names it, and once Lean accepted a proof of its Goal.lean, the proof goes in
+    // as Solution.lean: CI checks it against the catalogue's statement, and the site credits whoever shares it.
+    const picked = catalogOf(p.folder);
+    let solution: string | undefined;
+    if (picked) {
+      const a = await acceptedProof(projectId, GOAL_FILE).catch(() => null);
+      if (a) {
+        writeFileSync(join(p.folder, SOLUTION_FILE), a.proof.endsWith("\n") ? a.proof : `${a.proof}\n`);
+        solution = `${NOTEBOOK}/${SOLUTION_FILE}`;
+      }
+    }
     const folder = notebookText(await projectFiles(p.folder));
     const chat = sess ? chatMarkdown(sess) : undefined;
     const session = sess ? JSON.stringify({ ...sess, id: "shared", auto: false }) : undefined;
@@ -1165,7 +1197,7 @@ export function registerChat(d: Deps): ChatControl {
       target,
       slug,
       (free, login, updating) => {
-        const d = copyDraft({ slug: free, title: p.name, plan, folder, chat, session, contributor: login });
+        const d = copyDraft({ slug: free, title: p.name, plan, folder, chat, session, contributor: login, ...(picked ? { catalog: picked.id, solution } : {}) });
         return updating ? { ...d, title: `Research update: ${p.name}`, body: `${d.body}\n\nThis updates \`research/${free}/\`: files no longer in the problem folder are removed from its notebook.` } : d;
       },
       "research-share",
@@ -1257,6 +1289,71 @@ export function registerChat(d: Deps): ChatControl {
       sessionId = session.id;
     }
     return { from: got.from, url: got.url, files: got.files.length, sessionId };
+  });
+
+  // --- The problem catalogue (core/problems.ts) -------------------------------
+
+  let catalog: { at: number; index: CatalogIndex } | undefined;
+  const fetchJson = async <T>(url: string): Promise<T> => {
+    const r = await fetch(url, { headers: { "User-Agent": "Mack" } });
+    if (!r.ok) throw new Error(`${url} returned ${r.status}`);
+    return (await r.json()) as T;
+  };
+  /** The catalogue's index, read from the Mack repo's main branch at most every ten minutes. */
+  const catalogIndex = async (): Promise<CatalogIndex> => {
+    if (!catalog || Date.now() - catalog.at > 10 * 60_000) catalog = { at: Date.now(), index: await fetchJson<CatalogIndex>(`${CATALOG_URL}/index.json`) };
+    return catalog.index;
+  };
+  ipcMain.handle("problems:index", async () => catalogIndex());
+  /** Who solved what, as the site shows it; empty when the site cannot be reached. */
+  ipcMain.handle("problems:status", async (): Promise<ProblemStatus> => fetchJson<ProblemStatus>(STATUS_URL).catch(() => ({})));
+  /**
+   * Start work on a catalogue problem: a new problem folder with Goal.lean (the statement with everything it needs),
+   * PROBLEM.md (the statement in words, where it is from, how credit works), and the entry it came from (PICK_FILE).
+   */
+  ipcMain.handle("problems:start", async (_e, id: string): Promise<Project> => {
+    const entry = (await catalogIndex()).problems.find((x) => x.id === id);
+    if (!entry) throw new Error(`${id} is not in the problem catalogue.`);
+    const file = await fetchJson<CatalogFile>(`${CATALOG_URL}/files/${entry.file}.json`);
+    const p = file.problems.find((x) => x.id === id);
+    if (!p) throw new Error(`${id} is missing from the catalogue's ${entry.file}.json.`);
+    const { name, folder } = freshFolder(entry.title);
+    mkdirSync(join(folder, ".mack"), { recursive: true });
+    writeFileSync(join(folder, GOAL_FILE), goalOf(file, p.statement));
+    writeFileSync(join(folder, "PROBLEM.md"), problemReadme(entry, p.statement));
+    writeFileSync(join(folder, PICK_FILE), `${JSON.stringify({ id: entry.id, decl: entry.decl, points: entry.points, source: entry.source }, null, 2)}\n`);
+    await initRepo(folder);
+    const proj = addProject(name, folder);
+    await writePlan(folder, startPlan(entry));
+    return proj;
+  });
+
+  /**
+   * Open the work of a pull request on the Mack repo (its research/<slug>/ notebook, plan and conversation) as a new
+   * problem here: to carry on from another computer. Sharing it again updates the same folder in the repo.
+   */
+  ipcMain.handle("projects:fromPr", async (_e, text: string) => {
+    const n = prNumber(String(text));
+    if (!n) throw new Error("Paste a pull request on the Mack repo: its link (https://github.com/JorgeOchoaReyes/Mack/pull/123) or its number.");
+    const token = await d.githubToken();
+    if (!token) throw new Error("Connect GitHub first: Settings → GitHub, or log in with the GitHub CLI (gh auth login).");
+    const pr = await researchPr(token, n);
+    const { name, folder } = freshFolder(pr.problem.title || pr.slug);
+    mkdirSync(join(folder, ".mack"), { recursive: true });
+    const got = await pullNotebook({ token, repo: pr.repo, ref: pr.ref, slug: pr.slug, folder, label: `pull request #${n}` });
+    // Sharing or handing off from here goes to the same research/<slug>/ folder.
+    writeFileSync(join(folder, ".mack", "share.json"), `${JSON.stringify({ slug: pr.slug, url: pr.url, at: new Date().toISOString() }, null, 2)}\n`);
+    writeFileSync(join(folder, ".mack", "cloud.json"), `${JSON.stringify({ slug: pr.slug }, null, 2)}\n`);
+    if ((pr.problem as ResearchProblem).catalog) writeFileSync(join(folder, PICK_FILE), `${JSON.stringify({ id: pr.problem.catalog }, null, 2)}\n`);
+    await initRepo(folder);
+    const proj = addProject(name, folder);
+    let sessionId: string | undefined;
+    if (got.session?.messages?.length) {
+      const session: ChatSession = { ...got.session, id: `s${Date.now().toString(36)}`, projectId: proj.id, title: `From #${n}: ${name}`.slice(0, 60), auto: false, updatedAt: Date.now() };
+      saveSession(session);
+      sessionId = session.id;
+    }
+    return { project: proj, sessionId, files: got.files.length, url: pr.url, state: pr.state };
   });
 
   // Reminders survive a restart: schedule what is still pending.

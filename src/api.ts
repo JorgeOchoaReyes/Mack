@@ -1,5 +1,6 @@
 // Typed access to the main process (electron/preload.ts).
 
+import type { CatalogIndex, ProblemStatus } from "../core/problems";
 import type { SetupEvent } from "../core/lean/setup-steps";
 import type { ProveEvent } from "../core/prove";
 import type { ProviderId } from "../core/model/providers";
@@ -96,6 +97,11 @@ export const api = {
   listProjects: () => m().listProjects() as Promise<Project[]>,
   createProject: (name: string) => m().createProject(name) as Promise<Project>,
   openProject: () => m().openProject() as Promise<Project | null>,
+  /** A pull request's research work (its link or number) as a new problem here, to carry on from another computer. */
+  projectFromPr: (text: string) => m().projectFromPr(text) as Promise<{ project: Project; sessionId?: string; files: number; url: string; state: string }>,
+  problemsIndex: () => m().problemsIndex() as Promise<CatalogIndex>,
+  problemsStatus: () => m().problemsStatus() as Promise<ProblemStatus>,
+  problemsStart: (id: string) => m().problemsStart(id) as Promise<Project>,
   removeProject: (id: string) => m().removeProject(id) as Promise<void>,
   renameProject: (id: string, name: string) => m().renameProject(id, name) as Promise<Project>,
   getPlan: (projectId: string) => m().getPlan(projectId) as Promise<Plan>,

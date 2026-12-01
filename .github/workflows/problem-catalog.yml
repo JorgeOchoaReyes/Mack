@@ -1,0 +1,92 @@
+# The problem catalogue (problems/, core/problems.ts): open problems, known
+# results and exercises from google-deepmind/formal-conjectures, each kept only
+# if its Goal.lean checks with Mack's own Lean and Mathlib.
+#
+# - Run by hand (owner only): imports formal-conjectures at a commit, checks
+#   every problem, and opens a pull request with the new catalogue.
+# - On a pull request that changes the catalogue: checks every problem again,
+#   and fails if any does not check (the pruned catalogue is uploaded as an
+#   artifact, to commit in its place).
+name: Problem catalogue
+on:
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: formal-conjectures commit or branch to import
+        default: main
+  pull_request:
+    paths: ["problems/**", "core/problems.ts", "scripts/import-problems.ts", "scripts/check-problems.ts", "core/lean/**", "community/lean/**"]
+permissions:
+  contents: write
+  pull-requests: write
+concurrency:
+  group: problem-catalog-${{ github.ref }}
+  cancel-in-progress: true
+jobs:
+  catalogue:
+    if: github.event_name == 'pull_request' || (github.actor == github.repository_owner && github.triggering_actor == github.repository_owner)
+    runs-on: ubuntu-latest
+    timeout-minutes: 300
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: Install elan
+        shell: bash
+        run: |
+          curl -sSfL https://raw.githubusercontent.com/leanprover/elan/master/elan-init.sh | sh -s -- -y --default-toolchain none
+          echo "$HOME/.elan/bin" >> "$GITHUB_PATH"
+      - uses: actions/cache@v4
+        with:
+          path: community/lean/.lake
+          key: community-lake-${{ hashFiles('community/lean/lake-manifest.json', 'community/lean/lean-toolchain') }}
+      - name: Mathlib
+        working-directory: community/lean
+        run: |
+          lake exe cache get
+          lake build Mathlib
+      - run: npm ci
+      - run: npx tsc -p tsconfig.electron.json
+      - name: Import formal-conjectures
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          REF: ${{ inputs.ref }}
+        run: |
+          [[ "$REF" =~ ^[A-Za-z0-9._/-]+$ ]] || { echo "::error::ref must be a commit or branch name"; exit 1; }
+          git clone --filter=blob:none https://github.com/google-deepmind/formal-conjectures "$RUNNER_TEMP/fc"
+          git -C "$RUNNER_TEMP/fc" checkout "$REF"
+          node dist-electron/scripts/import-problems.js "$RUNNER_TEMP/fc"
+      - name: Check every problem with Lean
+        run: node dist-electron/scripts/check-problems.js "$PWD/community/lean" --parallel 4 --prune
+      - name: Keep the checked catalogue
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: problems-checked
+          path: problems/
+      - name: The catalogue as committed is the checked one
+        if: github.event_name == 'pull_request'
+        run: |
+          if ! git diff --quiet -- problems; then
+            echo "::error::Some problems do not check with Lean (see the summary). Commit the problems-checked artifact in place of problems/."
+            git diff --stat -- problems | tail -5
+            exit 1
+          fi
+      - name: Open the catalogue as a pull request
+        if: github.event_name == 'workflow_dispatch'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ secrets.MACK_BENCH_TOKEN || github.token }}
+        run: |
+          if [ -z "$(git status --porcelain -- problems)" ]; then echo "The catalogue is unchanged."; exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          branch="problems/${{ github.run_id }}"
+          git checkout -b "$branch"
+          git add problems
+          count=$(node -e 'console.log(require("./problems/index.json").count)')
+          git commit -m "Problem catalogue: $count problems from formal-conjectures"
+          git push origin "$branch"
+          gh pr create --base main --head "$branch" --title "Problem catalogue: $count problems from formal-conjectures" --body "Imported from google-deepmind/formal-conjectures and checked with Lean: ${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_id }}"

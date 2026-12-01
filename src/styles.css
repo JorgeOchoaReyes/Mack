@@ -43,8 +43,9 @@
   color-scheme: light;
 }
 
+/* Dark: the system's choice unless Settings picks Light; or Dark whatever the system says (src/theme.ts sets data-theme). */
 @media (prefers-color-scheme: dark) {
-  :root {
+  :root:not([data-theme="light"]) {
     --bg: #0f0f10;
     --sidebar: #0a0a0b;
     --surface: #161617;
@@ -83,6 +84,45 @@
 
     color-scheme: dark;
   }
+}
+:root[data-theme="dark"] {
+    --bg: #0f0f10;
+    --sidebar: #0a0a0b;
+    --surface: #161617;
+    --surface-2: #1b1b1d;
+    --sunken: #121213;
+    --border: #262628;
+    --border-strong: #333336;
+    --text: #efefea;
+    --muted: #9c9c95;
+    --faint: #5d5d58;
+    --accent: #ffe100;
+    --accent-hover: #fff04d;
+    --accent-edge: #ffe100;
+    --on-accent: #121000;
+    --accent-soft: #2b2600;
+    --accent-text: #ffe54d;
+    --ok: #4ade80;
+    --ok-soft: #10261a;
+    --bad: #f87171;
+    --bad-soft: #2c1414;
+    --warn: #fb923c;
+    --warn-soft: #2b1a0c;
+    --active-line: rgba(255, 225, 0, 0.05);
+    --selection: rgba(255, 225, 0, 0.22);
+    --shadow: 0 1px 2px rgba(0, 0, 0, 0.35);
+    --shadow-lg: 0 10px 32px rgba(0, 0, 0, 0.55);
+    --glow: 0 0 0 3px rgba(255, 225, 0, 0.22), 0 0 18px rgba(255, 225, 0, 0.18);
+
+    --syn-keyword: #ffe54d;
+    --syn-comment: #6c6c66;
+    --syn-string: #5eead4;
+    --syn-number: #fdba74;
+    --syn-type: #93c5fd;
+    --syn-operator: #f9a8d4;
+    --syn-meta: #67e8f9;
+
+    color-scheme: dark;
 }
 
 * { box-sizing: border-box; }
@@ -126,9 +166,12 @@ nav { display: flex; flex-direction: column; gap: 2px; }
 .project-current svg { grid-row: 1 / span 2; grid-column: 2; color: var(--muted); }
 .project-label { font-size: 11px; color: var(--muted); }
 .project-name { font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.project-menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 30; width: 340px; max-height: 70vh; overflow-y: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 11px; box-shadow: var(--shadow-lg); padding: 6px; display: grid; gap: 2px; }
+.project-menu { position: absolute; top: calc(100% + 6px); left: 0; z-index: 60; width: 340px; max-width: calc(100vw - 24px); max-height: 70vh; overflow-y: auto; background: var(--surface); border: 1px solid var(--border); border-radius: 11px; box-shadow: var(--shadow-lg); padding: 6px; display: grid; gap: 2px; }
 .project-option { display: flex; align-items: center; justify-content: space-between; gap: 10px; border: 0; background: transparent; color: var(--text); padding: 8px 10px; border-radius: 7px; cursor: pointer; text-align: left; }
 .project-option:hover { background: var(--sunken); }
+/* Long problem names wrap instead of running out of the menu. */
+.project-option-name { min-width: 0; overflow-wrap: anywhere; }
+.project-option svg { flex: none; }
 .project-option svg { color: var(--accent-text); }
 .project-menu-new { display: grid; gap: 6px; border-top: 1px solid var(--border); margin-top: 4px; padding: 10px 6px 4px; }
 .new-project { display: grid; gap: 8px; justify-items: start; justify-self: stretch; }
@@ -1207,3 +1250,31 @@ button.plan-proved-head .chev { color: var(--muted); transition: transform 0.12s
 @media (max-width: 640px) { .paper-card { grid-template-columns: auto minmax(0, 1fr); } .paper-actions { grid-column: 1 / -1; } }
 .plan-dead { list-style: none; margin: 0 0 6px; padding: 0 8px 0 26px; display: grid; gap: 6px; font-size: 12px; line-height: 1.45; }
 .plan-dead b { font-weight: 560; }
+
+/* A row of mutually exclusive choices (Settings → Appearance). */
+.segmented { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: 10px; background: var(--sunken); }
+.segmented button { border: 0; background: transparent; color: var(--muted); padding: 6px 12px; border-radius: 7px; cursor: pointer; font: inherit; }
+.segmented button:hover { color: var(--text); }
+.segmented button.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow); font-weight: 600; }
+
+/* Problems (src/pages/ProblemsPage.tsx) */
+.problems-filters { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.problems-search { position: relative; flex: 1 1 260px; display: flex; align-items: center; }
+.problems-search svg { position: absolute; left: 10px; color: var(--muted); pointer-events: none; }
+.problems-search input { width: 100%; padding-left: 30px; }
+.problems-filters select { width: auto; }
+.problem-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.problem-card { display: flex; gap: 14px; align-items: flex-start; justify-content: space-between; padding: 12px 14px; border: 1px solid var(--border); border-radius: 11px; background: var(--surface); }
+.problem-main { min-width: 0; display: grid; gap: 4px; }
+.problem-title { font-weight: 600; display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.problem-excerpt { margin: 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.problem-meta { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: center; }
+.problem-meta code { overflow-wrap: anywhere; }
+.problem-meta a { color: var(--muted); display: inline-flex; gap: 3px; align-items: center; }
+.problem-card .pill { font-size: 11px; font-weight: 600; padding: 1px 8px; border-radius: 999px; background: var(--sunken); color: var(--muted); border: 1px solid var(--border); }
+.problem-card .pill-open { background: var(--accent-soft); color: var(--accent-text); border-color: transparent; }
+.problem-card .pill-known { background: var(--ok-soft); color: var(--ok); border-color: transparent; }
+.open-from-pr { display: grid; gap: 6px; padding: 8px 6px 2px; border-top: 1px solid var(--border); margin-top: 4px; }
+.open-from-pr label { display: flex; gap: 5px; align-items: center; }
+.open-from-pr .row { display: flex; }
+.open-from-pr input { flex: 1; min-width: 0; }

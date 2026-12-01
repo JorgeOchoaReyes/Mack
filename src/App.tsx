@@ -1,4 +1,4 @@
-import { BookOpen, CircleDollarSign, Clapperboard, Download, FileText, FlaskConical, Gauge, Lightbulb, PanelLeftClose, PanelLeftOpen, Rows3, Search, GitCompare, History, MessagesSquare, Settings as SettingsIcon, Wrench, X } from "lucide-react";
+import { Trophy, BookOpen, CircleDollarSign, Clapperboard, Download, FileText, FlaskConical, Gauge, Lightbulb, PanelLeftClose, PanelLeftOpen, Rows3, Search, GitCompare, History, MessagesSquare, Settings as SettingsIcon, Wrench, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { api, errorText, type Health, type LedgerState, type Project, type Settings, type UpdateState, type Upstream } from "./api";
 import { useProjectFiles } from "./project";
@@ -13,6 +13,7 @@ import { FeedbackPage } from "./pages/FeedbackPage";
 import { RunsPage } from "./pages/RunsPage";
 import { WalkthroughsPage } from "./pages/WalkthroughsPage";
 import { PapersPage } from "./pages/PapersPage";
+import { ProblemsPage } from "./pages/ProblemsPage";
 import { BenchmarkPage } from "./pages/BenchmarkPage";
 import { GuidePage } from "./pages/GuidePage";
 import { HistoryPage } from "./pages/HistoryPage";
@@ -22,7 +23,7 @@ import { SetupPage } from "./pages/SetupPage";
 import { UpstreamPage } from "./pages/UpstreamPage";
 import { WelcomePage } from "./pages/WelcomePage";
 
-type Page = "prove" | "chat" | "runs" | "feedback" | "history" | "walkthroughs" | "papers" | "benchmark" | "upstream" | "setup" | "settings" | "guide";
+type Page = "problems" | "prove" | "chat" | "runs" | "feedback" | "history" | "walkthroughs" | "papers" | "benchmark" | "upstream" | "setup" | "settings" | "guide";
 
 /** Pages that work on the current problem; without one they show the welcome screen. */
 const PROJECT_PAGES: Page[] = ["chat", "prove", "runs", "history", "walkthroughs", "papers"];
@@ -212,6 +213,7 @@ export function App() {
     { id: "papers", label: "Papers", hint: "LaTeX papers of what Lean verified in this problem, to open as PDF or share", icon: FileText },
   ];
   const more: NavItem[] = [
+    { id: "problems", label: "Problems", hint: "Open problems to pick and solve, each stated in Lean; solving one credits you on the site", icon: Trophy },
     { id: "benchmark", label: "Benchmark", hint: "Measure the solve rate of your settings on competition problems in Lean", icon: Gauge },
     { id: "settings", label: "Settings", hint: "Setup (Lean, API keys, models), how runs behave, spending limits and harness updates", icon: SettingsIcon, badge: (health !== null && !allReady) || showBanner },
     { id: "guide", label: "Guide", hint: "How Mack works", icon: BookOpen },
@@ -261,7 +263,7 @@ export function App() {
             {(project?.name ?? "?").trim().charAt(0).toUpperCase()}
           </button>
         ) : (
-          <ProjectPicker projects={projects ?? []} current={project} onPick={chooseProject} onCreated={(p, d) => void projectCreated(p, d)} />
+          <ProjectPicker projects={projects ?? []} current={project} onPick={chooseProject} onCreated={(p, d) => void projectCreated(p, d)} onBrowse={() => setPage("problems")} />
         )}
         <button className="palette-open" title={`Go to any screen or action (${isMac ? "⌘K" : "Ctrl+K"})`} onClick={() => setPaletteOpen(true)}>
           <Search size={15} />
@@ -450,6 +452,7 @@ export function App() {
           {page === "setup" && <SetupPage health={health} settings={settings} onChanged={refreshHealth} saveSettings={saveSettings} />}
           {page === "upstream" && <UpstreamPage settings={settings} saveSettings={saveSettings} upstream={upstream} recheckUpstream={recheckUpstream} />}
           {page === "settings" && <SettingsPage settings={settings} saveSettings={saveSettings} />}
+          {page === "problems" && <ProblemsPage onStarted={(p, msg) => void projectCreated(p, msg)} />}
           {page === "benchmark" && <BenchmarkPage settings={settings} onGo={setPage} />}
           {page === "guide" && <GuidePage onGo={setPage} />}
         </div>

@@ -11,6 +11,7 @@ import { formatUsd } from "../../core/model/metered";
 import { EFFORT_LABELS, PROOF_EFFORTS, type ProofEffort } from "../../core/model/provider";
 import type { Limits } from "../../core/search/tree";
 import type { UltramathLimits } from "../../core/ultramath/swarm";
+import { savedTheme, setTheme, type Theme } from "../theme";
 
 type Props = {
   settings: Settings;
@@ -34,6 +35,7 @@ const ULTRA_FIELDS: { key: keyof UltramathLimits; label: string; hint: string; m
 export function SettingsPage({ settings, saveSettings }: Props) {
   return (
     <div className="page settings-page">
+      <Appearance />
       <section className="settings-group">
         <h2>Chat</h2>
         <Toggle
@@ -523,5 +525,26 @@ function ToolCheck() {
       </Button>
       {result && <span className={`small ${result.ok ? "ok" : "bad"}`}>{result.message}</span>}
     </div>
+  );
+}
+
+/** Light, Dark, or as the system is set: kept on this computer. */
+function Appearance() {
+  const [theme, set] = useState<Theme>(savedTheme);
+  const choose = (t: Theme) => {
+    set(t);
+    setTheme(t);
+  };
+  return (
+    <section className="settings-group">
+      <h2>Appearance</h2>
+      <div className="segmented" role="radiogroup" aria-label="Theme">
+        {(["system", "light", "dark"] as const).map((t) => (
+          <button key={t} role="radio" aria-checked={theme === t} className={theme === t ? "active" : ""} onClick={() => choose(t)}>
+            {t === "system" ? "As the system" : t === "light" ? "Light" : "Dark"}
+          </button>
+        ))}
+      </div>
+    </section>
   );
 }

@@ -9,6 +9,7 @@ import { BENCH_SHARE_DIR } from "../core/bench/bench";
 import { buildSite, withAttempts, type SharedResearch, type SharedRun } from "../core/bench/site";
 import { readTrace } from "../core/research-traces";
 import { BENCH_DIR, RUNS_DIR, type ResearchBenchRun } from "../core/research-bench";
+import { CATALOG_DIR, type CatalogIndex } from "../core/problems";
 import { emptyProgress, NOTEBOOK, RESEARCH_DIR, type ResearchProblem, type ResearchProgress } from "../core/research-store";
 
 const out = process.argv[2] ?? "_site";
@@ -82,7 +83,11 @@ const researchBench: ResearchBenchRun[] = existsSync(benchRunsDir)
       })
   : [];
 
-const files = buildSite(runs, repo, research, researchBench);
+// The problem catalogue (problems/index.json), for credit.
+const catalogFile = join(CATALOG_DIR, "index.json");
+const catalog = existsSync(catalogFile) ? (JSON.parse(readFileSync(catalogFile, "utf8")) as CatalogIndex).problems : [];
+
+const files = buildSite(runs, repo, research, researchBench, catalog);
 for (const [path, html] of Object.entries(files)) {
   const file = join(out, path);
   mkdirSync(dirname(file), { recursive: true });
