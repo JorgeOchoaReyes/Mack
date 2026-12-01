@@ -1319,7 +1319,7 @@ export function registerChat(d: Deps): ChatControl {
     if (!p) throw new Error(`${id} is missing from the catalogue's ${entry.file}.json.`);
     const { name, folder } = freshFolder(entry.title);
     mkdirSync(join(folder, ".mack"), { recursive: true });
-    writeFileSync(join(folder, GOAL_FILE), goalOf(file, p.statement));
+    writeFileSync(join(folder, GOAL_FILE), goalOf(file, p));
     writeFileSync(join(folder, "PROBLEM.md"), problemReadme(entry, p.statement));
     writeFileSync(join(folder, PICK_FILE), `${JSON.stringify({ id: entry.id, decl: entry.decl, points: entry.points, source: entry.source }, null, 2)}\n`);
     await initRepo(folder);

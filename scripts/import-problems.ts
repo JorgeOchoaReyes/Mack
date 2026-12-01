@@ -40,13 +40,13 @@ for (const path of files) {
     const id = problemId(p.decl);
     if (seen.has(id)) continue;
     // Only a goal Mack's strict verifier could ever accept a proof of: the same check it makes of a frozen file.
-    const why = frozenObjection(goalOf(file, p.statement));
+    const why = frozenObjection(goalOf(file, p));
     if (why) {
       rejected.set(why.split(/[;:\n]/)[0], (rejected.get(why.split(/[;:\n]/)[0]) ?? 0) + 1);
       continue;
     }
     seen.add(id);
-    file.problems.push({ id, decl: p.decl, statement: p.statement });
+    file.problems.push({ id, decl: p.decl, statement: p.statement, at: p.at });
     entries.push({
       id,
       decl: p.decl,

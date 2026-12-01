@@ -99,15 +99,15 @@ async function checkCatalogClaim(dir: string, problem: ResearchProblem): Promise
   if (!entry) return `\`${problem.catalog}\` is not in the problem catalogue`;
   if (!problem.solution) return "";
   const file = JSON.parse(readFileSync(join(CATALOG, "files", `${entry.file}.json`), "utf8")) as CatalogFile;
-  const statement = file.problems.find((p) => p.id === entry.id)?.statement;
-  if (!statement) return `\`${entry.id}\` is missing from the catalogue's ${entry.file}.json`;
+  const picked = file.problems.find((p) => p.id === entry.id);
+  if (!picked) return `\`${entry.id}\` is missing from the catalogue's ${entry.file}.json`;
   let proof: string;
   try {
     proof = readFileSync(await confine(dir, problem.solution), "utf8");
   } catch (e) {
     return `the solution ${problem.solution}: ${(e as Error).message}`;
   }
-  const goal = goalOf(file, statement);
+  const goal = goalOf(file, picked);
   const pristine = await pristineType(goal, run);
   if (!pristine.ok) return `the catalogue's statement of ${entry.id} does not check: ${pristine.reason}`;
   const v = await verifyText(goal, pristine.type, proof, run);
