@@ -40,7 +40,12 @@ void (async () => {
         const file = files.get(e.file)!;
         const p = file.problems.find((x) => x.id === e.id);
         const r = p ? await pristineType(goalOf(file, p.statement), run) : { ok: false as const, reason: "missing from its file" };
-        if (!r.ok) failed.set(e.id, r.reason.split("\n").find((l) => /error/i.test(l))?.slice(0, 200) ?? r.reason.slice(0, 200));
+        if (!r.ok) {
+          // Lean's first error with the lines that explain it ("Function expected at\n  Foo\nterm has type …").
+          const lines = r.reason.split("\n");
+          const at = Math.max(0, lines.findIndex((l) => /error/i.test(l)));
+          failed.set(e.id, lines.slice(at, at + 4).join(" ⏎ ").slice(0, 400));
+        }
         if (++done % 100 === 0) console.log(`${done}/${index.problems.length} checked, ${failed.size} failed, ${Math.round((Date.now() - started) / 1000)} s`);
       }
     }),

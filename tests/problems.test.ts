@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { catalogFileName, credits, goalOf, kindOfCategory, parseConjectureFile, problemId, problemReadme, splitAttrs, startPlan, titleOf, type CatalogEntry, type CatalogIndex } from "../core/problems";
 import { frozenObjection } from "../core/lean/rules";
+import { checkedSource, SEPARATOR } from "../core/lean/verify";
 import { prNumber, researchPr, pullNotebook } from "../core/handoff";
 import { copyDraft } from "../core/share";
 import { buildSite, problemStatus, type SharedResearch } from "../core/bench/site";
@@ -97,6 +98,9 @@ describe("importing formal-conjectures", () => {
       const goal = goalOf(r, p.statement);
       expect(goal.startsWith("import Mathlib\n")).toBe(true);
       expect(frozenObjection(goal)).toBeUndefined();
+      // The verifier inserts its own command right before the theorem: nothing may attach to it from above.
+      const before = checkedSource(goal, goal).checked.split(SEPARATOR)[0].trimEnd();
+      expect(before).not.toMatch(/(\/--[\s\S]*-\/|@\[[^\]]*\]|\bin)$/);
     }
   });
 
@@ -123,11 +127,13 @@ describe("the committed catalogue", () => {
     expect(index.count).toBe(index.problems.length);
     expect(new Set(index.problems.map((p) => p.id)).size).toBe(index.problems.length);
     const files = new Map(readdirSync("problems/files").map((f) => [f.replace(/\.json$/, ""), JSON.parse(readFileSync(join("problems/files", f), "utf8"))]));
-    for (const e of index.problems.slice(0, 400)) {
+    for (const e of index.problems) {
       const f = files.get(e.file);
       const p = f.problems.find((x: { id: string }) => x.id === e.id);
       expect(p, e.id).toBeTruthy();
       expect(frozenObjection(goalOf(f, p.statement)), e.id).toBeUndefined();
+      const before = checkedSource(goalOf(f, p.statement), goalOf(f, p.statement)).checked.split(SEPARATOR)[0].trimEnd();
+      expect(before, e.id).not.toMatch(/(\/--[\s\S]*?-\/|@\[[^\]]*\])$/);
     }
   });
 });

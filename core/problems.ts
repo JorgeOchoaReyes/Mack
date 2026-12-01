@@ -315,7 +315,11 @@ export function parseConjectureFile(text: string, path: string): { context: stri
       // (linter options, which only formal-conjectures' linters read, are dropped).
       const options = p.options.filter((o) => !/set_option\s+linter\./.test(o)).map((o) => o.replace(/\s+in$/, ""));
       const decl = p.body.replace(/^(?:(?:private|protected)\s+)?lemma\b/, "theorem").replace(/^(?:private|protected)\s+theorem\b/, "theorem");
-      const statement = [...options, p.doc ? `/--\n${p.doc}\n-/` : "", keep.length ? `@[${keep.join(", ")}]` : "", decl.replace(SORRY_PROOF, ":= by\n  sorry")].filter(Boolean).join("\n");
+      // Mack's verifier inserts its own command right before `theorem`, so nothing may attach to the theorem from
+      // above: its doc comment becomes a plain comment, and its remaining attributes (simp and the like, which do not
+      // change what the statement says) are dropped.
+      void keep;
+      const statement = [...options, p.doc ? `/-\n${p.doc}\n-/` : "", decl.replace(SORRY_PROOF, ":= by\n  sorry")].filter(Boolean).join("\n");
       const full = namespaces.length && !name.startsWith("_root_.") ? `${namespaces.join(".")}.${name}` : name.replace(/^_root_\./, "");
       const ams = ((attrs.find((a) => /^AMS\b/.test(a)) ?? "").match(/\d+/g) ?? []).map(Number);
       out.push({ statement, decl: full, kind, doc: p.doc, ams, line: headerLines + u.line });
