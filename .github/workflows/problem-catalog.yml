@@ -5,9 +5,10 @@
 # - Run by hand (owner only): imports formal-conjectures at a commit, checks
 #   every problem, and opens a pull request with the new catalogue.
 # - On a pull request that changes the catalogue (its files, or the code that
-#   imports or checks it; not on Lean or Mathlib changes): checks every problem again,
-#   and fails if any does not check (the pruned catalogue is uploaded as an
-#   artifact, to commit in its place).
+#   imports or checks it; not on Lean or Mathlib changes): checks every problem
+#   again, removes those that do not check and commits the result to the pull
+#   request, so one run is enough. (On a fork's pull request it fails instead,
+#   and the checked catalogue is uploaded as an artifact.)
 name: Problem catalogue
 on:
   workflow_dispatch:
@@ -29,7 +30,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 300
     steps:
+      # On a pull request from this repository, the branch itself, so the checked catalogue can be committed to it.
       - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref || '' }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22
@@ -67,14 +71,28 @@ jobs:
         with:
           name: problems-checked
           path: problems/
-      - name: The catalogue as committed is the checked one
+      # One run is enough: on a pull request from this repository, the problems that do not check are removed and
+      # the result is committed to the pull request itself. A fork's branch cannot be written, so there it fails.
+      - name: Commit the checked catalogue to the pull request
         if: github.event_name == 'pull_request'
+        shell: bash
+        env:
+          SAME_REPO: ${{ github.event.pull_request.head.repo.full_name == github.repository }}
+          BRANCH: ${{ github.head_ref }}
         run: |
-          if ! git diff --quiet -- problems; then
+          if git diff --quiet -- problems; then echo "Every problem checks with Lean."; exit 0; fi
+          git diff --stat -- problems | tail -3
+          if [ "$SAME_REPO" != "true" ]; then
             echo "::error::Some problems do not check with Lean (see the summary). Commit the problems-checked artifact in place of problems/."
-            git diff --stat -- problems | tail -5
             exit 1
           fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add problems
+          count=$(node -e 'console.log(require("./problems/index.json").count)')
+          git commit -m "Problem catalogue: keep the $count problems that check with Lean"
+          git push origin "HEAD:refs/heads/$BRANCH"
+          echo "### Committed the checked catalogue ($count problems) to $BRANCH" >> "$GITHUB_STEP_SUMMARY"
       - name: Open the catalogue as a pull request
         if: github.event_name == 'workflow_dispatch'
         shell: bash
