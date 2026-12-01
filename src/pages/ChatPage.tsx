@@ -885,7 +885,7 @@ const Conversation = memo(function Conversation({ messages, projectId, secretMar
             <div key={k} className="event-note fade-in">
               <Rocket size={13} />
               <span>
-                <b>Autopilot</b> {m.content.split("\n")[0].slice(0, 200)}
+                <b>Autopilot</b> <NoteText text={m.content} limit={200} />
               </span>
               <Stamp at={m.at} />
             </div>
@@ -895,7 +895,7 @@ const Conversation = memo(function Conversation({ messages, projectId, secretMar
             <div key={k} className="event-note fade-in">
               {m.source === "reminder" ? <AlarmClock size={13} /> : <Terminal size={13} />}
               <span>
-                <b>{m.source === "reminder" ? "Reminder" : "Background work"}</b> {m.content.split("\n")[0].slice(0, 300)}
+                <b>{m.source === "reminder" ? "Reminder" : "Background work"}</b> <NoteText text={m.content} limit={300} />
               </span>
               <Stamp at={m.at} />
             </div>
@@ -1461,5 +1461,34 @@ function SwarmsPanel({ projectId, sessionId, onClose }: { projectId: string; ses
         );
       })}
     </div>
+  );
+}
+
+/** A note's text: its first line up to `limit` characters, and the whole of it on request. */
+function NoteText({ text, limit }: { text: string; limit: number }) {
+  const [open, setOpen] = useState(false);
+  const first = text.split("\n")[0];
+  const cut = first.length > limit || text.trim() !== first.trim();
+  if (open)
+    return (
+      <>
+        <span className="note-full">{text}</span>{" "}
+        <button className="note-more" onClick={() => setOpen(false)}>
+          Show less
+        </button>
+      </>
+    );
+  return (
+    <>
+      {first.length > limit ? `${first.slice(0, limit).replace(/\s+\S*$/, "")}…` : first}
+      {cut && (
+        <>
+          {first.length > limit ? "" : " …"}{" "}
+          <button className="note-more" onClick={() => setOpen(true)}>
+            Show all
+          </button>
+        </>
+      )}
+    </>
   );
 }

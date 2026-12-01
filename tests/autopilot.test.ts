@@ -111,3 +111,21 @@ describe("Autopilot keeps the main goal in view", () => {
     expect(AUTO_PROMPT).toMatch(/Never lose the main goal/);
   });
 });
+
+describe("the main goal in Autopilot's messages", () => {
+  it("keeps a goal whole up to GOAL_CHARS, and cuts a longer one at a word with an ellipsis", async () => {
+    const { autopilotNext, GOAL_CHARS } = await import("../core/chat/autopilot");
+    const step = { id: "s1", title: "first", kind: "lean" as const, status: "todo" as const };
+    const say = (goal: string) => {
+      const r = autopilotNext({ plan: { goal, outlook: "", steps: [step], updatedAt: 1 }, failed: false, extendAsks: 0, turn: 1 });
+      return "message" in r ? r.message : "";
+    };
+    const mid = `Prove Friedland's conjecture on the generic rank of complex 3-tensors in the critical range, building verified lemmas first. ${"More detail. ".repeat(20)}`.trim();
+    expect(mid.length).toBeGreaterThan(300);
+    expect(say(mid)).toContain(mid);
+    const long = `${"word ".repeat(200)}end`;
+    const m = /main goal \("([^"]*)"\)/.exec(say(long))![1];
+    expect(m.endsWith("word…")).toBe(true);
+    expect(m.length).toBeLessThanOrEqual(GOAL_CHARS + 1);
+  });
+});
