@@ -139,6 +139,8 @@ export function topLevelUnits(text: string): Unit[] {
       pendingPrefix = /^(\/--|@\[)/.test(l) || /^set_option\b.*\bin\s*$/.test(l);
     }
     cur.push(l);
+    // Whether this line began inside a comment: its text is the comment's, never the start of a declaration.
+    const inComment = depth > 0;
     // Track comment nesting, ignoring string contents roughly (statements rarely hold "/-" in strings).
     for (let j = 0; j < l.length - 1; j++) {
       if (l[j] === "/" && l[j + 1] === "-") {
@@ -151,12 +153,23 @@ export function topLevelUnits(text: string): Unit[] {
     }
     // A doc comment or an attribute list that closed on this line still waits for its declaration;
     // a line that starts the declaration itself ends the wait.
-    if (pendingPrefix && depth === 0 && !startsBlock && /^\S/.test(l) && !/^(@\[|\/--|set_option)/.test(l) && !/^\s*-\/\s*$/.test(l)) pendingPrefix = false;
+    if (pendingPrefix && depth === 0 && !inComment && !startsBlock && /^\S/.test(l) && !/^(@\[|\/--|set_option)/.test(l) && !/^\s*-\/\s*$/.test(l)) pendingPrefix = false;
     if (pendingPrefix && depth === 0 && /^(?:(?:private|protected|noncomputable|scoped|local)\s+)*(theorem|lemma|def|abbrev|instance|structure|inductive|class|example|opaque)\b/.test(l.trim())) pendingPrefix = false;
     if (pendingPrefix && depth === 0 && /^@\[/.test(l) && bracketsClosed(cur.slice(cur.findIndex((x) => /^@\[/.test(x))).join("\n")) && /\]\s*(theorem|lemma|def|abbrev|instance|noncomputable)\b/.test(l)) pendingPrefix = false;
   }
   flush();
-  return units;
+  // A doc comment, attribute list or `set_option … in` left on its own belongs to the unit after it.
+  const merged: Unit[] = [];
+  for (let k = 0; k < units.length; k++) {
+    const u = units[k];
+    const next = units[k + 1];
+    if (next && !stripPrefix(u.text).body.trim()) {
+      units[k + 1] = { text: `${u.text}\n${next.text}`, line: u.line, keyword: next.keyword };
+      continue;
+    }
+    merged.push(u);
+  }
+  return merged;
 }
 
 function bracketsClosed(s: string): boolean {

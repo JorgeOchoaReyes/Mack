@@ -58,6 +58,8 @@ theorem erdos_7.variants.done : True := by
 lemma erdos_7.variants.easy (n : ℕ) : n ≤ n + 1 := by
   sorry
 
+/-- A test whose doc comment
+ends on a line of text, as many do. -/
 @[category test]
 theorem erdos_7.test : 1 = 1 := by
   rfl
@@ -82,6 +84,8 @@ describe("importing formal-conjectures", () => {
     expect(r.context).not.toMatch(/sorry|answer/);
     expect(r.context).toContain("def Nice");
     expect(r.context).not.toMatch(/^module|public import|public section/m);
+    // A dropped theorem takes its doc comment with it, even one that ends on a line of text.
+    expect(r.context).not.toContain("ends on a line of text");
     expect(r.problems[0].statement).not.toMatch(/category|AMS/);
     // A lemma is stated as a theorem, so Mack's verifier finds it.
     expect(r.problems[1].statement).toMatch(/^theorem erdos_7\.variants\.easy/m);
