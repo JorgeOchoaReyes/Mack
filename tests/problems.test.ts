@@ -135,7 +135,8 @@ describe("the committed catalogue", () => {
       const before = checkedSource(goalOf(f, p.statement), goalOf(f, p.statement)).checked.split(SEPARATOR)[0].trimEnd();
       expect(before, e.id).not.toMatch(/(\/--[\s\S]*?-\/|@\[[^\]]*\])$/);
     }
-  });
+    // Every one of the ~3,000 goals: several seconds on CI's machines.
+  }, 120_000);
 });
 
 describe("credit", () => {
