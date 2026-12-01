@@ -237,14 +237,6 @@
       "at": 1795986831340
     },
     {
-      "file": "ErdosStraus/SquareObstruction.lean",
-      "how": "verify_lean",
-      "theorem": "erdosStraus_odd_square_obstruction",
-      "summary": "IsTypeISol n x y z holds when (x, y, z) is a positive Type I solution to 4 / n = 1 / x + 1 / y + 1 / z: x and y are coprime to n, and n divides z. -/ def IsTypeISol (n x y z : ℕ) : Prop := 0 < x ∧ 0 < y ∧ 0 < z ∧ (4 / n : ℚ) = 1 / x + 1 / y + 1 / z ∧ Nat.Coprime x n ∧ Nat.Coprime y n ∧ n ∣ z /-- IsTypeIISol n x y z holds when (x, y, z) is a positive Type II solution to 4 / n = 1 / x + 1 / y + 1 /",
-      "proof": ".mack/scratch/ErdosStraus/SquareObstruction.lean",
-      "at": 1795988706004
-    },
-    {
       "file": "ErdosStraus/MordellSquares840.lean",
       "how": "verify_lean",
       "theorem": "erdosStraus_mordell_squares840",
