@@ -1252,7 +1252,7 @@ button.plan-proved-head .chev { color: var(--muted); transition: transform 0.12s
 .plan-dead b { font-weight: 560; }
 
 /* A row of mutually exclusive choices (Settings → Appearance). */
-.segmented { display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: 10px; background: var(--sunken); }
+.segmented { justify-self: start; align-self: start; width: max-content; display: inline-flex; gap: 2px; padding: 3px; border: 1px solid var(--border); border-radius: 10px; background: var(--sunken); }
 .segmented button { border: 0; background: transparent; color: var(--muted); padding: 6px 12px; border-radius: 7px; cursor: pointer; font: inherit; }
 .segmented button:hover { color: var(--text); }
 .segmented button.active { background: var(--surface); color: var(--text); box-shadow: var(--shadow); font-weight: 600; }
