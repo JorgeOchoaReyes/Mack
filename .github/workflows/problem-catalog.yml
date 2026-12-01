@@ -4,7 +4,8 @@
 #
 # - Run by hand (owner only): imports formal-conjectures at a commit, checks
 #   every problem, and opens a pull request with the new catalogue.
-# - On a pull request that changes the catalogue: checks every problem again,
+# - On a pull request that changes the catalogue (its files, or the code that
+#   imports or checks it; not on Lean or Mathlib changes): checks every problem again,
 #   and fails if any does not check (the pruned catalogue is uploaded as an
 #   artifact, to commit in its place).
 name: Problem catalogue
@@ -15,7 +16,7 @@ on:
         description: formal-conjectures commit or branch to import
         default: main
   pull_request:
-    paths: ["problems/**", "core/problems.ts", "scripts/import-problems.ts", "scripts/check-problems.ts", "core/lean/**", "community/lean/**"]
+    paths: ["problems/**", "core/problems.ts", "scripts/import-problems.ts", "scripts/check-problems.ts"]
 permissions:
   contents: write
   pull-requests: write
