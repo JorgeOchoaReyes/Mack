@@ -333,9 +333,12 @@ nav { display: flex; flex-direction: column; gap: 2px; }
 .nudge li.ok { color: var(--ok); }
 
 /* Pages */
-.page { max-width: 820px; margin: 0 auto; padding: 32px 28px 64px; display: grid; gap: 18px; align-content: start; }
+/* Pages use the width they have, from the left; the chat keeps its centred reading column. */
+.page { max-width: 1240px; margin: 0; padding: 32px 36px 64px; display: grid; gap: 18px; align-content: start; }
 .page-head { display: grid; gap: 6px; margin-bottom: 4px; justify-items: start; }
 .page-head h1 { font-size: 26px; font-weight: 680; }
+/* Prose stays a readable line length on a wide page. */
+.page-head p { max-width: 880px; }
 .mono-title { font-family: var(--mono) !important; font-size: 20px !important; }
 .readiness { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 6px; }
 .readiness-bar { flex: 1; max-width: 260px; height: 6px; border-radius: 99px; background: var(--sunken); border: 1px solid var(--border); overflow: hidden; }
@@ -1053,7 +1056,7 @@ body:has(.resizer.dragging) { cursor: col-resize; user-select: none; }
 .proof-export > span:first-child { flex: 1 1 360px; }
 
 /* Settings: General, Setup and Harness updates as tabs under one heading */
-.settings-head { max-width: 820px; width: 100%; margin: 0 auto; padding: 24px 24px 0; display: grid; gap: 12px; box-sizing: border-box; }
+.settings-head { max-width: 1240px; width: 100%; margin: 0; padding: 24px 24px 0; display: grid; gap: 12px; box-sizing: border-box; }
 .settings-head h1 { font-size: 22px; font-weight: 680; }
 .settings-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
 .settings-tab { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; color: var(--muted); font: inherit; font-size: 13.5px; font-weight: 560; cursor: pointer; }
