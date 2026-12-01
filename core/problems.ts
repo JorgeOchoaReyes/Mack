@@ -139,6 +139,8 @@ export function topLevelUnits(text: string): Unit[] {
       pendingPrefix = /^(\/--|@\[)/.test(l) || /^set_option\b.*\bin\s*$/.test(l);
     }
     cur.push(l);
+    // Whether this line began inside a comment: its text is the comment's, never the start of a declaration.
+    const inComment = depth > 0;
     // Track comment nesting, ignoring string contents roughly (statements rarely hold "/-" in strings).
     for (let j = 0; j < l.length - 1; j++) {
       if (l[j] === "/" && l[j + 1] === "-") {
@@ -151,12 +153,23 @@ export function topLevelUnits(text: string): Unit[] {
     }
     // A doc comment or an attribute list that closed on this line still waits for its declaration;
     // a line that starts the declaration itself ends the wait.
-    if (pendingPrefix && depth === 0 && !startsBlock && /^\S/.test(l) && !/^(@\[|\/--|set_option)/.test(l) && !/^\s*-\/\s*$/.test(l)) pendingPrefix = false;
+    if (pendingPrefix && depth === 0 && !inComment && !startsBlock && /^\S/.test(l) && !/^(@\[|\/--|set_option)/.test(l) && !/^\s*-\/\s*$/.test(l)) pendingPrefix = false;
     if (pendingPrefix && depth === 0 && /^(?:(?:private|protected|noncomputable|scoped|local)\s+)*(theorem|lemma|def|abbrev|instance|structure|inductive|class|example|opaque)\b/.test(l.trim())) pendingPrefix = false;
     if (pendingPrefix && depth === 0 && /^@\[/.test(l) && bracketsClosed(cur.slice(cur.findIndex((x) => /^@\[/.test(x))).join("\n")) && /\]\s*(theorem|lemma|def|abbrev|instance|noncomputable)\b/.test(l)) pendingPrefix = false;
   }
   flush();
-  return units;
+  // A doc comment, attribute list or `set_option … in` left on its own belongs to the unit after it.
+  const merged: Unit[] = [];
+  for (let k = 0; k < units.length; k++) {
+    const u = units[k];
+    const next = units[k + 1];
+    if (next && !stripPrefix(u.text).body.trim()) {
+      units[k + 1] = { text: `${u.text}\n${next.text}`, line: u.line, keyword: next.keyword };
+      continue;
+    }
+    merged.push(u);
+  }
+  return merged;
 }
 
 function bracketsClosed(s: string): boolean {
@@ -302,7 +315,11 @@ export function parseConjectureFile(text: string, path: string): { context: stri
       // (linter options, which only formal-conjectures' linters read, are dropped).
       const options = p.options.filter((o) => !/set_option\s+linter\./.test(o)).map((o) => o.replace(/\s+in$/, ""));
       const decl = p.body.replace(/^(?:(?:private|protected)\s+)?lemma\b/, "theorem").replace(/^(?:private|protected)\s+theorem\b/, "theorem");
-      const statement = [...options, p.doc ? `/--\n${p.doc}\n-/` : "", keep.length ? `@[${keep.join(", ")}]` : "", decl.replace(SORRY_PROOF, ":= by\n  sorry")].filter(Boolean).join("\n");
+      // Mack's verifier inserts its own command right before `theorem`, so nothing may attach to the theorem from
+      // above: its doc comment becomes a plain comment, and its remaining attributes (simp and the like, which do not
+      // change what the statement says) are dropped.
+      void keep;
+      const statement = [...options, p.doc ? `/-\n${p.doc}\n-/` : "", decl.replace(SORRY_PROOF, ":= by\n  sorry")].filter(Boolean).join("\n");
       const full = namespaces.length && !name.startsWith("_root_.") ? `${namespaces.join(".")}.${name}` : name.replace(/^_root_\./, "");
       const ams = ((attrs.find((a) => /^AMS\b/.test(a)) ?? "").match(/\d+/g) ?? []).map(Number);
       out.push({ statement, decl: full, kind, doc: p.doc, ams, line: headerLines + u.line });

@@ -4,6 +4,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { catalogFileName, credits, goalOf, kindOfCategory, parseConjectureFile, problemId, problemReadme, splitAttrs, startPlan, titleOf, type CatalogEntry, type CatalogIndex } from "../core/problems";
 import { frozenObjection } from "../core/lean/rules";
+import { checkedSource, SEPARATOR } from "../core/lean/verify";
 import { prNumber, researchPr, pullNotebook } from "../core/handoff";
 import { copyDraft } from "../core/share";
 import { buildSite, problemStatus, type SharedResearch } from "../core/bench/site";
@@ -58,6 +59,8 @@ theorem erdos_7.variants.done : True := by
 lemma erdos_7.variants.easy (n : ℕ) : n ≤ n + 1 := by
   sorry
 
+/-- A test whose doc comment
+ends on a line of text, as many do. -/
 @[category test]
 theorem erdos_7.test : 1 = 1 := by
   rfl
@@ -82,6 +85,8 @@ describe("importing formal-conjectures", () => {
     expect(r.context).not.toMatch(/sorry|answer/);
     expect(r.context).toContain("def Nice");
     expect(r.context).not.toMatch(/^module|public import|public section/m);
+    // A dropped theorem takes its doc comment with it, even one that ends on a line of text.
+    expect(r.context).not.toContain("ends on a line of text");
     expect(r.problems[0].statement).not.toMatch(/category|AMS/);
     // A lemma is stated as a theorem, so Mack's verifier finds it.
     expect(r.problems[1].statement).toMatch(/^theorem erdos_7\.variants\.easy/m);
@@ -93,6 +98,9 @@ describe("importing formal-conjectures", () => {
       const goal = goalOf(r, p.statement);
       expect(goal.startsWith("import Mathlib\n")).toBe(true);
       expect(frozenObjection(goal)).toBeUndefined();
+      // The verifier inserts its own command right before the theorem: nothing may attach to it from above.
+      const before = checkedSource(goal, goal).checked.split(SEPARATOR)[0].trimEnd();
+      expect(before).not.toMatch(/(\/--[\s\S]*-\/|@\[[^\]]*\]|\bin)$/);
     }
   });
 
@@ -119,13 +127,16 @@ describe("the committed catalogue", () => {
     expect(index.count).toBe(index.problems.length);
     expect(new Set(index.problems.map((p) => p.id)).size).toBe(index.problems.length);
     const files = new Map(readdirSync("problems/files").map((f) => [f.replace(/\.json$/, ""), JSON.parse(readFileSync(join("problems/files", f), "utf8"))]));
-    for (const e of index.problems.slice(0, 400)) {
+    for (const e of index.problems) {
       const f = files.get(e.file);
       const p = f.problems.find((x: { id: string }) => x.id === e.id);
       expect(p, e.id).toBeTruthy();
       expect(frozenObjection(goalOf(f, p.statement)), e.id).toBeUndefined();
+      const before = checkedSource(goalOf(f, p.statement), goalOf(f, p.statement)).checked.split(SEPARATOR)[0].trimEnd();
+      expect(before, e.id).not.toMatch(/(\/--[\s\S]*?-\/|@\[[^\]]*\])$/);
     }
-  });
+    // Every one of the ~3,000 goals: several seconds on CI's machines.
+  }, 120_000);
 });
 
 describe("credit", () => {

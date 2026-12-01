@@ -14,7 +14,9 @@ import { TeX } from "../components/chat/Math";
 /** Text with $…$ maths, as formal-conjectures writes its doc comments: the maths rendered, the rest as it is. */
 function WithMath({ text }: { text: string }) {
   const parts = text.split(/(\$\$[^$]+\$\$|\$[^$]+\$)/g);
-  return <>{parts.map((x, i) => (/^\$\$[^$]+\$\$$/.test(x) ? <TeX key={i} tex={x.slice(2, -2)} /> : /^\$[^$]+\$$/.test(x) ? <TeX key={i} tex={x.slice(1, -1)} /> : x))}</>;
+  // Outside the maths, **bold** is shown bold rather than with its asterisks.
+  const words = (x: string, key: number) => x.split(/(\*\*[^*]+\*\*)/g).map((w, j) => (/^\*\*[^*]+\*\*$/.test(w) ? <b key={`${key}-${j}`}>{w.slice(2, -2)}</b> : w));
+  return <>{parts.map((x, i) => (/^\$\$[^$]+\$\$$/.test(x) ? <TeX key={i} tex={x.slice(2, -2)} /> : /^\$[^$]+\$$/.test(x) ? <TeX key={i} tex={x.slice(1, -1)} /> : words(x, i)))}</>;
 }
 
 const PAGE = 60;
@@ -31,7 +33,8 @@ export function ProblemsPage({ onStarted }: Props) {
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<ProblemKind | "all">("all");
   const [collection, setCollection] = useState("all");
-  const [unsolved, setUnsolved] = useState(true);
+  // Unsolved problems only: open problems (nobody has solved them), less any someone has since solved with Mack.
+  const [unsolved, setUnsolved] = useState(false);
   const [shown, setShown] = useState(PAGE);
   const [starting, setStarting] = useState("");
 
@@ -56,7 +59,7 @@ export function ProblemsPage({ onStarted }: Props) {
     return (index?.problems ?? []).filter((p) => {
       if (kind !== "all" && p.kind !== kind) return false;
       if (collection !== "all" && p.collection !== collection) return false;
-      if (unsolved && status[p.id]?.solvedBy) return false;
+      if (unsolved && (p.kind !== "open" || status[p.id]?.solvedBy)) return false;
       if (!words.length) return true;
       const hay = `${p.title} ${p.decl} ${p.excerpt} ${p.collection}`.toLowerCase();
       return words.every((w) => hay.includes(w));
@@ -117,7 +120,7 @@ export function ProblemsPage({ onStarted }: Props) {
           ))}
         </select>
         <label className="row gap-sm small">
-          <input type="checkbox" checked={unsolved} onChange={(e) => setUnsolved(e.target.checked)} /> Unsolved only
+          <input type="checkbox" checked={unsolved} onChange={(e) => setUnsolved(e.target.checked)} /> Unsolved problems only
         </label>
       </div>
       {index && (
