@@ -9,7 +9,7 @@ import { execFileSync } from "node:child_process";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { join, relative } from "node:path";
 import { frozenObjection } from "../core/lean/rules";
-import { CATALOG_DIR, goalOf, catalogFileName, collectionOf, excerptOf, FC_REPO, parseConjectureFile, POINTS, problemId, titleOf, type CatalogEntry, type CatalogFile, type CatalogIndex } from "../core/problems";
+import { CATALOG_DIR, estimateDifficulty, goalOf, catalogFileName, collectionOf, excerptOf, FC_REPO, parseConjectureFile, POINTS, problemId, titleOf, type CatalogEntry, type CatalogFile, type CatalogIndex } from "../core/problems";
 
 const [root, ...rest] = process.argv.slice(2);
 if (!root || !existsSync(join(root, "FormalConjectures"))) {
@@ -56,6 +56,7 @@ for (const path of files) {
       collection: collectionOf(path),
       excerpt: excerptOf(p.doc),
       ...(p.ams.length ? { ams: p.ams } : {}),
+      ...estimateDifficulty(p.kind, p.statement, file.context.slice(0, p.at), p.ams),
       file: name,
       source: { repo: FC_REPO, ref, path, line: p.line },
     });
@@ -67,5 +68,7 @@ writeFileSync(join(CATALOG_DIR, "index.json"), `${JSON.stringify(index)}\n`);
 // formal-conjectures is Apache-2.0: its license goes with what is copied from it.
 if (existsSync(join(root, "LICENSE"))) copyFileSync(join(root, "LICENSE"), join(CATALOG_DIR, "LICENSE-formal-conjectures"));
 const by = (k: string) => entries.filter((e) => e.kind === k).length;
+const levels = ["starter", "moderate", "hard", "research"].map((d) => `${entries.filter((e) => e.difficulty === d).length} ${d}`).join(", ");
+console.log(`difficulty (estimated): ${levels}`);
 console.log(`imported ${entries.length} problems (${by("open")} open, ${by("known")} known, ${by("exercise")} exercises) from ${files.length} files at ${ref}`);
 for (const [why, n] of [...rejected].sort((a, b) => b[1] - a[1])) console.log(`  left out ${n}: ${why}`);

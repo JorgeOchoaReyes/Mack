@@ -39,7 +39,50 @@ export type CatalogEntry = {
   file: string;
   /** Where it comes from upstream: the file and line at the imported commit. */
   source: { repo: string; ref: string; path: string; line: number };
+  /** An estimate of how hard it is, from its kind and its statement (estimateDifficulty): not measured. */
+  difficulty?: Difficulty;
+  /** The estimate as a number, lower is easier: for "Start here" ordering. */
+  ease?: number;
 };
+
+export type Difficulty = "starter" | "moderate" | "hard" | "research";
+export const DIFFICULTY_LABEL: Record<Difficulty, string> = { starter: "Starter", moderate: "Moderate", hard: "Hard", research: "Research" };
+
+/** Areas of Mathlib that make a statement harder to work with than elementary number theory or finite combinatorics. */
+const ADVANCED = [
+  /MeasureTheory|Measure\b|volume|∫|Integrable|integral/,
+  /Topolog|Tendsto|Filter\.|atTop|𝓝|Continuous|Dense|IsOpen|IsCompact/,
+  /Asymptotics|=O\[|=o\[|IsBigO|IsLittleO|~\[/,
+  /Complex|ℂ|Real\.log|Real\.exp|Real\.pi|Real\.sqrt|deriv|HasDerivAt|Differentiable/,
+  /Polynomial|Matrix|Module|Ideal|Field|GaloisGroup|NumberField|Holor|LinearMap/,
+  /ProbabilityTheory|PMF|ℙ|Expectation|Var\[/,
+  /CategoryTheory|Manifold|Scheme|Sheaf|Homology/,
+];
+
+/**
+ * How hard a problem probably is, from what can be read off it without trying: its kind (an open problem is research
+ * whatever it looks like), how long and nested its statement is, how much of the file's own definitions it needs, and
+ * which areas of Mathlib it reaches into. An estimate to choose where to start, not a measurement.
+ */
+export function estimateDifficulty(kind: ProblemKind, statement: string, context: string, ams: number[] = []): { difficulty: Difficulty; ease: number } {
+  // The statement without its comment, and the definitions before it that it can use.
+  const body = statement.replace(/\/-[\s\S]*?-\//g, "").trim();
+  let score = kind === "exercise" ? 0 : kind === "known" ? 1 : 5;
+  if (body.length > 350) score += 1;
+  if (body.length > 800) score += 1;
+  const quantifiers = (body.match(/[∀∃]|Set\.Infinite|Infinite|∑'|⨆|⨅/g) ?? []).length;
+  if (quantifiers > 3) score += 1;
+  // Areas the statement reaches, directly or through the definitions it is stated with.
+  const areas = ADVANCED.filter((re) => re.test(body)).length;
+  const throughDefs = ADVANCED.filter((re) => !re.test(body) && re.test(context.replace(/\/-[\s\S]*?-\//g, ""))).length;
+  score += Math.min(3, areas + Math.min(1, throughDefs));
+  const defs = (context.match(/^(?:noncomputable\s+)?(?:def|abbrev|structure|inductive|class)\s/gm) ?? []).length;
+  if (defs > 3) score += 1;
+  // Analysis, measure theory, functional analysis, probability, geometry and topology by subject code.
+  if (ams.some((c) => [26, 28, 30, 31, 32, 35, 42, 46, 47, 49, 53, 54, 55, 57, 58, 60].includes(c))) score += 1;
+  const difficulty: Difficulty = kind === "open" ? "research" : score <= 1 ? "starter" : score <= 3 ? "moderate" : "hard";
+  return { difficulty, ease: score };
+}
 
 /**
  * One catalogue file: the problems of one upstream file. `context` is the file's definitions and commands (its
@@ -367,9 +410,12 @@ export function parseConjectureFile(text: string, path: string): { context: stri
 export function titleOf(decl: string, path: string): string {
   const erdos = /^Erdos(\d+)\.erdos_\d+(.*)$/.exec(decl);
   if (erdos) return `Erdős problem ${erdos[1]}${erdos[2] ? ` (${erdos[2].replace(/^\.?variants\.?/, "variant ").replace(/[._]/g, " ").trim()})` : ""}`;
-  const last = decl.replace(/«[^»]*»/g, "").split(".").filter(Boolean).filter((x) => !/^(variants|Variants)$/.test(x));
-  const words = last
-    .slice(-2)
+  // The theorem's own name, past its namespaces (which start with a capital: Arxiv, Erdos1005, ComplexityTheory);
+  // a variant keeps the name of the theorem it varies ("barker conjecture odd").
+  const parts = decl.replace(/«[^»]*»/g, "").split(".").filter(Boolean);
+  const own = parts.slice(parts.findIndex((x, i) => i === parts.length - 1 || !/^[A-Z]/.test(x)));
+  const words = own
+    .filter((x) => !/^(variants|Variants)$/.test(x))
     .join(" ")
     .replace(/_/g, " ")
     .replace(/([a-z])([A-Z])/g, "$1 $2")

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { existsSync, mkdtempSync, readdirSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
-import { catalogFileName, credits, goalOf, kindOfCategory, parseConjectureFile, problemId, problemReadme, splitAttrs, startPlan, titleOf, type CatalogEntry, type CatalogIndex } from "../core/problems";
+import { catalogFileName, credits, estimateDifficulty, goalOf, kindOfCategory, parseConjectureFile, problemId, problemReadme, splitAttrs, startPlan, titleOf, type CatalogEntry, type CatalogIndex } from "../core/problems";
 import { frozenObjection } from "../core/lean/rules";
 import { checkedSource, SEPARATOR } from "../core/lean/verify";
 import { prNumber, researchPr, pullNotebook } from "../core/handoff";
@@ -117,7 +117,10 @@ describe("importing formal-conjectures", () => {
     expect(titleOf("Erdos7.erdos_7", "x")).toBe("Erdős problem 7");
     expect(titleOf("Erdos7.erdos_7.variants.easy", "x")).toBe("Erdős problem 7 (variant easy)");
     // A «quoted» namespace with dots in it is not split into words.
-    expect(titleOf("Arxiv.«2607.05739».x_succ", "x")).toBe("Arxiv x succ");
+    expect(titleOf("Arxiv.«2607.05739».x_succ", "x")).toBe("X succ");
+    // Namespaces are not part of the title; a variant keeps the name of the theorem it varies.
+    expect(titleOf("Arxiv.«2104.00502».barker_conjecture.variants.odd", "x")).toBe("Barker conjecture odd");
+    expect(titleOf("ComplexityTheory.P_ne_NP", "x")).toBe("P ne NP");
     expect(splitAttrs('category research open, AMS 5 11, formal_proof using lean4 at "a,b"')).toEqual(["category research open", "AMS 5 11", 'formal_proof using lean4 at "a,b"']);
     expect(kindOfCategory(["category test"])).toBeUndefined();
   });
@@ -126,6 +129,23 @@ describe("importing formal-conjectures", () => {
     const e: CatalogEntry = { id: "x", decl: "Erdos7.erdos_7", title: "Erdős problem 7", kind: "open", points: 100, collection: "Erdős problems", excerpt: "", file: "erdosproblems-7", source: { repo: "google-deepmind/formal-conjectures", ref: "abc", path: "FormalConjectures/ErdosProblems/7.lean", line: 30 } };
     expect(problemReadme(e, "theorem t : True := by\n  sorry")).toContain("blob/abc/FormalConjectures/ErdosProblems/7.lean#L30");
     expect(startPlan(e).goal).toContain("Goal.lean");
+  });
+});
+
+describe("estimated difficulty", () => {
+  it("is research for an open problem whatever it looks like, and lower for short elementary statements", () => {
+    expect(estimateDifficulty("open", "theorem t : 1 = 1 := by\n  sorry", "").difficulty).toBe("research");
+    const easy = estimateDifficulty("exercise", "theorem t (n : ℕ) : n ≤ n + 1 := by\n  sorry", "");
+    expect(easy.difficulty).toBe("starter");
+    const known = estimateDifficulty("known", "theorem t (n : ℕ) (h : 2 ≤ n) : ∃ p, p.Prime ∧ p ∣ n := by\n  sorry", "");
+    expect(known.difficulty).toBe("starter");
+    // Analysis and asymptotics, here or through the definitions it is stated with, make it harder.
+    const analytic = estimateDifficulty("known", "theorem t : Tendsto (fun n : ℕ => (n : ℝ)⁻¹) atTop (𝓝 0) ∧ ∀ x : ℂ, Complex.abs x ≥ 0 := by\n  sorry", "");
+    expect(analytic.ease).toBeGreaterThan(known.ease);
+    const viaDefs = estimateDifficulty("known", "theorem t : IsGenericRank [2, 2] 2 := by\n  sorry", "def IsGenericRank (ds : List ℕ) (r : ℕ) : Prop := ∃ U : Set (Holor ℂ ds), IsOpen U");
+    expect(viaDefs.ease).toBeGreaterThan(estimateDifficulty("known", "theorem t : IsGenericRank [2, 2] 2 := by\n  sorry", "").ease);
+    // The doc comment does not count toward the statement's length.
+    expect(estimateDifficulty("exercise", `/-\n${"long words ".repeat(100)}\n-/\ntheorem t : True := by\n  sorry`, "").difficulty).toBe("starter");
   });
 });
 

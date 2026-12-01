@@ -63,8 +63,16 @@ jobs:
           git clone --filter=blob:none https://github.com/google-deepmind/formal-conjectures "$RUNNER_TEMP/fc"
           git -C "$RUNNER_TEMP/fc" checkout "$REF"
           node dist-electron/scripts/import-problems.js "$RUNNER_TEMP/fc"
-      - name: Check every problem with Lean
-        run: node dist-electron/scripts/check-problems.js "$PWD/community/lean" --parallel 4 --prune
+      # On a pull request, only the problems whose Lean statement differs from main's checked catalogue are checked.
+      - name: The checked catalogue main holds
+        if: github.event_name == 'pull_request'
+        shell: bash
+        run: |
+          mkdir -p "$RUNNER_TEMP/base"
+          git fetch --depth=1 origin "${{ github.base_ref }}"
+          if git cat-file -e FETCH_HEAD:problems/index.json 2>/dev/null; then git archive FETCH_HEAD problems | tar -x -C "$RUNNER_TEMP/base"; fi
+      - name: Check the problems with Lean
+        run: node dist-electron/scripts/check-problems.js "$PWD/community/lean" --parallel 4 --prune ${{ github.event_name == 'pull_request' && '--base "$RUNNER_TEMP/base/problems"' || '' }}
       - name: Keep the checked catalogue
         if: always()
         uses: actions/upload-artifact@v4

@@ -6,7 +6,7 @@
 import { ExternalLink, GitPullRequest, Search, Trophy } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
 import { BENCH_SITE } from "../../core/bench/bench";
-import { KIND_LABEL, type CatalogEntry, type CatalogIndex, type ProblemKind, type ProblemStatus } from "../../core/problems";
+import { DIFFICULTY_LABEL, KIND_LABEL, type CatalogEntry, type Difficulty, type CatalogIndex, type ProblemKind, type ProblemStatus } from "../../core/problems";
 import { api, errorText, type Project } from "../api";
 import { Button } from "../components/ui";
 import { TeX } from "../components/chat/Math";
@@ -35,7 +35,8 @@ export function ProblemsPage({ onStarted }: Props) {
   const [collection, setCollection] = useState("all");
   // Points: the least a problem must be worth (0 for any), and the order of the list.
   const [minPoints, setMinPoints] = useState(0);
-  const [order, setOrder] = useState<"catalogue" | "most" | "fewest">("catalogue");
+  const [order, setOrder] = useState<"catalogue" | "easiest" | "most" | "fewest">("catalogue");
+  const [difficulty, setDifficulty] = useState<Difficulty | "all">("all");
   // Unsolved problems only: open problems (nobody has solved them), less any someone has since solved with Mack.
   const [unsolved, setUnsolved] = useState(false);
   const [shown, setShown] = useState(PAGE);
@@ -61,6 +62,7 @@ export function ProblemsPage({ onStarted }: Props) {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
     const found = (index?.problems ?? []).filter((p) => {
       if (p.points < minPoints) return false;
+      if (difficulty !== "all" && p.difficulty !== difficulty) return false;
       if (kind !== "all" && p.kind !== kind) return false;
       if (collection !== "all" && p.collection !== collection) return false;
       if (unsolved && (p.kind !== "open" || status[p.id]?.solvedBy)) return false;
@@ -69,9 +71,11 @@ export function ProblemsPage({ onStarted }: Props) {
       return words.every((w) => hay.includes(w));
     });
     // A stable sort: problems worth the same keep the catalogue's order.
+    // "Start here": the easiest by estimate first, then the most points among equally easy ones.
+    if (order === "easiest") return found.sort((a, b) => (a.ease ?? 99) - (b.ease ?? 99) || b.points - a.points);
     return order === "most" ? found.sort((a, b) => b.points - a.points) : order === "fewest" ? found.sort((a, b) => a.points - b.points) : found;
-  }, [index, query, kind, collection, unsolved, status, minPoints, order]);
-  useEffect(() => setShown(PAGE), [query, kind, collection, unsolved, minPoints, order]);
+  }, [index, query, kind, collection, unsolved, status, minPoints, order, difficulty]);
+  useEffect(() => setShown(PAGE), [query, kind, collection, unsolved, minPoints, order, difficulty]);
   const pointValues = useMemo(() => [...new Set((index?.problems ?? []).map((p) => p.points))].sort((a, b) => b - a), [index]);
 
   const start = async (p: CatalogEntry) => {
@@ -126,6 +130,14 @@ export function ProblemsPage({ onStarted }: Props) {
             </option>
           ))}
         </select>
+        <select className="input" value={difficulty} onChange={(e) => setDifficulty(e.target.value as Difficulty | "all")} aria-label="Difficulty" title="Estimated from the statement, not measured">
+          <option value="all">Any difficulty</option>
+          {(Object.keys(DIFFICULTY_LABEL) as Difficulty[]).map((d) => (
+            <option key={d} value={d}>
+              {DIFFICULTY_LABEL[d]}
+            </option>
+          ))}
+        </select>
         <select className="input" value={minPoints} onChange={(e) => setMinPoints(Number(e.target.value))} aria-label="Points">
           <option value={0}>Any points</option>
           {pointValues.map((v) => (
@@ -136,6 +148,7 @@ export function ProblemsPage({ onStarted }: Props) {
         </select>
         <select className="input" value={order} onChange={(e) => setOrder(e.target.value as typeof order)} aria-label="Order">
           <option value="catalogue">Catalogue order</option>
+          <option value="easiest">Start here (easiest first)</option>
           <option value="most">Most points first</option>
           <option value="fewest">Fewest points first</option>
         </select>
@@ -159,6 +172,11 @@ export function ProblemsPage({ onStarted }: Props) {
                   {p.title}
                   <span className={`pill pill-${p.kind}`}>{KIND_LABEL[p.kind]}</span>
                   <span className="pill">{p.points} pts</span>
+                  {p.difficulty && (
+                    <span className={`pill pill-${p.difficulty}`} title="Estimated difficulty: from the statement's kind, length and the areas of maths it uses; not measured">
+                      {DIFFICULTY_LABEL[p.difficulty]}
+                    </span>
+                  )}
                 </div>
                 {p.excerpt && (
                   <p className="problem-excerpt">
