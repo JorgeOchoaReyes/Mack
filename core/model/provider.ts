@@ -42,6 +42,8 @@ export type ChatResponse = {
   servedModel?: string;
   /** Thinking tokens the provider counted (`completion_tokens_details.reasoning_tokens`), part of the completion tokens. */
   reasoningTokens?: number;
+  /** Why the provider says the reply ended ("stop", "length", "content_filter", "safety", …), when it says. */
+  finishReason?: string;
 };
 
 export interface ModelProvider {
