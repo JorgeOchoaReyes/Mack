@@ -1,6 +1,6 @@
 import { UltramathView } from "../components/UltramathView";
 import type { Proved, RunEvent, SwarmRecord } from "../api";
-import { AlarmClock, ArrowDown, Cloud, CloudDownload, CloudUpload, Brain, Check, ChevronRight, PanelLeftClose, PanelLeftOpen, Rocket, Users, Download, ExternalLink, GitCompare, GitPullRequest, KeyRound, FolderPlus, ListChecks, MessageSquarePlus, ShieldAlert, ShieldCheck, Terminal, Trash2, Wrench, X } from "lucide-react";
+import { AlarmClock, ArrowDown, Cpu, Cloud, CloudDownload, CloudUpload, Brain, Check, ChevronRight, PanelLeftClose, PanelLeftOpen, Rocket, Users, Download, ExternalLink, GitCompare, GitPullRequest, KeyRound, FolderPlus, ListChecks, MessageSquarePlus, ShieldAlert, ShieldCheck, Terminal, Trash2, Wrench, X } from "lucide-react";
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   api,
@@ -28,7 +28,9 @@ import { Logo } from "../components/Logo";
 import { PlanView } from "../components/PlanView";
 import { ShowMe } from "../components/ShowMe";
 import { Resizer, usePanelWidth } from "../components/Resizer";
-import { formatUsd } from "../../core/model/metered";
+import { formatUsd, priceFor } from "../../core/model/metered";
+import { providerInfo } from "../../core/model/providers";
+import { EFFORT_LABELS } from "../../core/model/provider";
 import { Badge, Button, Spinner, timeAgo, Toggle } from "../components/ui";
 
 type Props = {
@@ -112,7 +114,7 @@ export function ChatPage({ project, hasProjects, onCreateProject, incomingDraft,
   const [error, setError] = useState("");
   const [suggestion, setSuggestion] = useState<string | null>(null);
   const [approvals, setApprovals] = useState<PendingApproval[]>([]);
-  const [panel, setPanel] = useState<"none" | "memory" | "tools" | "review" | "swarms" | "cloud">("none");
+  const [panel, setPanel] = useState<"none" | "memory" | "tools" | "review" | "swarms" | "cloud" | "models">("none");
   const [secretMarks, setSecretMarks] = useState<Record<number, Finding[]>>({});
   const [planOpen, setPlanOpenState] = useState(planOpenAtStart);
   /** The list of chats at the left; folded to a narrow rail when closed. */
@@ -386,6 +388,7 @@ I am new to this. Explain the problem in plain words, tell me honestly how hard 
         setPaperRequest(Date.now());
       },
     },
+    { name: "/models", hint: "Which models do the work: the chat and plan, and the proof attempts", group: "Panels", run: () => setPanel("models") },
     { name: "/memory", hint: "What Mack remembers about this problem", group: "Panels", run: () => setPanel("memory") },
     { name: "/review", hint: "Uncommitted changes; open a pull request", group: "Panels", run: () => setPanel("review") },
     { name: "/pr", hint: "Open a pull request with this chat's work: in your repository or the Mack one", group: "Panels", run: () => setPanel("review") },
@@ -517,6 +520,7 @@ I am new to this. Explain the problem in plain words, tell me honestly how hard 
               </p>
             </div>
           ))}
+        {panel === "models" && <ModelsPanel settings={settings} chatEffort={effort} onClose={() => setPanel("none")} />}
         {panel === "tools" && <ToolsPanel health={health} settings={settings} saveSettings={saveSettings} sessionId={session?.id} onClose={() => setPanel("none")} />}
 
         <div
@@ -1490,5 +1494,62 @@ function NoteText({ text, limit }: { text: string; limit: number }) {
         </>
       )}
     </>
+  );
+}
+
+/** /models: which model does which work, at what price and thinking level. */
+function ModelsPanel({ settings, chatEffort, onClose }: { settings: Settings; chatEffort: string; onClose: () => void }) {
+  const chatModel = settings.models[settings.provider];
+  const provers = settings.proverModel
+    .split(",")
+    .map((m) => m.trim())
+    .filter(Boolean);
+  const price = (model: string) => {
+    const p = priceFor(settings.prices, model, settings.assumedPrice);
+    return `${formatUsd(p.price.input)} in / ${formatUsd(p.price.output)} out per million tokens${p.assumed ? " (assumed: no price saved)" : ""}`;
+  };
+  const effortLabel = (e: string) => EFFORT_LABELS[e as keyof typeof EFFORT_LABELS] ?? e;
+  return (
+    <div className="chat-panel">
+      <div className="row gap-sm">
+        <Cpu size={16} />
+        <b>Models</b>
+        <button className="icon-btn" style={{ marginLeft: "auto" }} onClick={onClose} aria-label="Close">
+          <X size={15} />
+        </button>
+      </div>
+      <div className="models-list">
+        <div className="models-row">
+          <div className="models-role">Chat, plan and Autopilot</div>
+          <div>
+            <b>{chatModel || "none chosen"}</b> <span className="muted small">on {providerInfo(settings.provider).label}</span>
+          </div>
+          <div className="muted small">
+            {chatModel ? price(chatModel) : ""} · thinking {effortLabel(chatEffort)}
+          </div>
+          <div className="small">Talks with you, makes the plan, splits the problem into lemmas and decides what to try.</div>
+        </div>
+        <div className="models-row">
+          <div className="models-role">Proof attempts (prover)</div>
+          {provers.length ? (
+            provers.map((m) => (
+              <div key={m}>
+                <b>{m}</b> <span className="muted small">on {providerInfo(settings.proverProvider).label}</span>
+                <div className="muted small">
+                  {price(m)} · thinking {effortLabel(settings.proofEffort)}
+                </div>
+              </div>
+            ))
+          ) : (
+            <div>
+              <b>Same as the chat model</b>
+              <div className="muted small">No prover model is set, so {chatModel || "the chat model"} writes every proof attempt too.</div>
+            </div>
+          )}
+          <div className="small">Writes the Lean proofs in proof runs: most of the attempts, and most of the cost.</div>
+        </div>
+      </div>
+      <p className="muted small">Change them in Settings: the chat model under Setup → Model, the prover under General → Prover models.</p>
+    </div>
   );
 }
