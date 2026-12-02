@@ -26,6 +26,7 @@ import { Composer, type SlashCommand } from "../components/chat/Composer";
 import { Markdown, splitChoices, visible } from "../components/chat/Markdown";
 import { Logo } from "../components/Logo";
 import { PlanView } from "../components/PlanView";
+import type { PlanStep } from "../../core/chat/plan";
 import { ShowMe } from "../components/ShowMe";
 import { Resizer, usePanelWidth } from "../components/Resizer";
 import { formatUsd, priceFor } from "../../core/model/metered";
@@ -350,6 +351,9 @@ I am new to this. Explain the problem in plain words, tell me honestly how hard 
 
   // What Lean has proved in this problem, for `/showme`.
   const [proved, setProved] = useState<Proved[]>([]);
+  // The plan's steps, for the line that says which one the assistant is on while it works.
+  const [planSteps, setPlanSteps] = useState<PlanStep[]>([]);
+  const currentStep = planSteps.find((x) => x.status === "doing") ?? planSteps.find((x) => x.status === "todo");
   const [showMe, setShowMeState] = useState<{ file: string; id?: string } | null>(null);
   const setShowMe = (file: string, id?: string) => setShowMeState({ file, id });
   // Bumped when a walkthrough closes, so the plan's list of saved ones catches any new one.
@@ -357,9 +361,19 @@ I am new to this. Explain the problem in plain words, tell me honestly how hard 
   useEffect(() => {
     if (!projectId) return;
     let live = true;
-    void api.getPlan(projectId).then((p) => live && setProved(p.proved ?? [])).catch(() => live && setProved([]));
+    void api
+      .getPlan(projectId)
+      .then((p) => {
+        if (!live) return;
+        setProved(p.proved ?? []);
+        setPlanSteps(p.steps ?? []);
+      })
+      .catch(() => live && setProved([]));
     const off = api.onChatEvent((w: ChatWire) => {
-      if ("plan" in w && w.projectId === projectId) setProved(w.plan.proved ?? []);
+      if ("plan" in w && w.projectId === projectId) {
+        setProved(w.plan.proved ?? []);
+        setPlanSteps(w.plan.steps ?? []);
+      }
     });
     return () => {
       live = false;
@@ -644,6 +658,16 @@ I am new to this. Explain the problem in plain words, tell me honestly how hard 
                 <i />
               </span>
               {status || "Thinking"}
+            </div>
+          )}
+          {/* While it works, which plan step it is on: shown even while its thinking or reply is streaming. */}
+          {busy && currentStep && (
+            <div className="current-step fade-in" title={currentStep.why ? `Why: ${currentStep.why}` : undefined}>
+              <ListChecks size={13} />
+              <span>
+                {currentStep.status === "doing" ? "Working on" : "Next"} step <b>{currentStep.id}</b>: {currentStep.title}
+              </span>
+              {streaming && visible(streaming) && status && <span className="muted"> · {status}</span>}
             </div>
           )}
           {!following && session && (
