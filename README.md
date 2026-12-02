@@ -303,7 +303,7 @@ Three kinds of contribution need no code:
   [site](https://jorgeochoareyes.github.io/Mack/research.html) shows each
   problem with its contributor. Nobody has to clone it to read it.
 - **Report where Mack loses.** Open an issue with a run's report, or use the
-  Feedback screen in the app.
+  Feedback tab in Settings.
 
 For code: branch from `main`, run `npm run typecheck` and `npm test`, add a
 test for your change, and open a pull request against `main`. Nothing is pushed
