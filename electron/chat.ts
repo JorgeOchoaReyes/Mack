@@ -7,7 +7,7 @@ import { BrowserWindow, dialog, ipcMain, shell } from "electron";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, extname, join } from "node:path";
-import { checkTools, runSubAgent, runTurn, type Attachment, type ChatEvent, type ChatSession, type StoredMessage, type ToolOutcome } from "../core/chat/agent";
+import { checkTools, proverPrompt, runSubAgent, runTurn, type Attachment, type ChatEvent, type ChatSession, type StoredMessage, type ToolOutcome } from "../core/chat/agent";
 import { execute, verifyFiles, type SessionHooks } from "../core/chat/executor";
 import { prBody, verifiedPairs, type Verdict } from "../core/chat/pr";
 import { consolidate, extractSession, forgetMemory, readMemory, recordCitations } from "../core/chat/memory";
@@ -33,7 +33,7 @@ import { findings, maskSecrets, type Finding } from "../core/secrets";
 import { PluginRegistry } from "../core/mcp/plugins";
 import type { LeanRun } from "../core/lean/verify";
 import type { ModelProvider, ReasoningEffort } from "../core/model/provider";
-import { metered, type Meter, type Price } from "../core/model/metered";
+import { metered, priceFor, type Meter, type Price } from "../core/model/metered";
 import type { RunEvent, RunMode, RunOrigin, RunRecord, Settings } from "./main";
 
 export type Project = { id: string; name: string; folder: string; createdAt: number };
@@ -499,6 +499,18 @@ export function registerChat(d: Deps): ChatControl {
           plan: ((loaded: Plan) => () => planPrompt(plans.get(p.id) ?? loaded))(await planOf(p)),
           auto: () => session.auto === true,
           environment: d.environment,
+          prover: () => {
+            const now = d.readSettings();
+            const provers = now.proverModel.split(",").map((m) => m.trim()).filter(Boolean);
+            const cost = (m: string) => {
+              const { price, assumed } = priceFor(now.prices, m, now.assumedPrice);
+              return assumed ? undefined : price.input + 4 * price.output;
+            };
+            const mine = cost(model);
+            const theirs = provers.map(cost);
+            const cheaper = mine && theirs.length && theirs.every((x) => x) ? mine / Math.max(...(theirs as number[])) : undefined;
+            return proverPrompt(model, provers, cheaper);
+          },
           skills: await listSkills(p.folder),
           tools: toolSpecs().map((t) => t.name),
           ownTools,
