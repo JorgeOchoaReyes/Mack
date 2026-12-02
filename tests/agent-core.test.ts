@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { citations, CUT_OFF, emptyReply, NO_ANSWER, NUDGE, RECOVER, runSubAgent, runTurn, toModelMessages, type ChatSession, type StoredMessage } from "../core/chat/agent";
+import { citations, CUT_OFF, emptyReply, NO_ANSWER, NUDGE, PROVER_NUDGE, proverPrompt, RECOVER, runSubAgent, runTurn, toModelMessages, type ChatSession, type StoredMessage } from "../core/chat/agent";
 import { execute, type ExecutorContext, type SessionHooks } from "../core/chat/executor";
 import { JobManager, runCommand } from "../core/chat/shell";
 import { frontMatter, listSkills } from "../core/chat/skills";
@@ -313,5 +313,34 @@ describe("skills and suggestions", () => {
   it("cleans one-line suggestions", () => {
     expect(oneLine('<think>hmm</think>"Prove the lemma for n = 0."\nextra', 200)).toBe("Prove the lemma for n = 0");
     expect(oneLine("  ", 10)).toBeNull();
+  });
+});
+
+describe("who proves", () => {
+  it("names the prover only when one is set apart from the main model, with how much cheaper it is", () => {
+    expect(proverPrompt("neon", [])).toBe("");
+    expect(proverPrompt("neon", ["neon"])).toBe("");
+    const p = proverPrompt("neon", ["deepseek-flash"], 12.4);
+    expect(p).toContain("`deepseek-flash`, about 12× cheaper per token than you (`neon`)");
+    expect(proverPrompt("neon", ["deepseek-flash"], 1.1)).toContain("separate from you");
+  });
+
+  it("after two failed proofs by hand and no proof run, reminds the model once to hand them over", async () => {
+    const fail = '```tool\n{"name": "verify_lean", "args": {"path": "A.lean", "theorem": "a"}}\n```';
+    const provider = scripted([fail, fail, fail, "Done."]);
+    const s: ChatSession = { id: "p1", projectId: "p", title: "", startedAt: 0, updatedAt: 0, messages: [{ role: "user", content: "prove it", at: 0 }] };
+    const outcome = { ok: false, output: "error", protected: false };
+    await runTurn(s, { provider, model: "neon", projectName: "P", memory: "", prover: () => "# Who proves", execute: async (c) => ({ name: c.name, args: c.args, ...outcome }), onEvent: () => {} });
+    const reminders = s.messages.filter((m) => m.role === "user" && m.content === PROVER_NUDGE);
+    expect(reminders).toHaveLength(1);
+    expect(provider.requests[0].messages[0].content).toContain("# Who proves");
+  });
+
+  it("does not remind without a prover", async () => {
+    const fail = '```tool\n{"name": "verify_lean", "args": {"path": "A.lean", "theorem": "a"}}\n```';
+    const provider = scripted([fail, fail, "Done."]);
+    const s: ChatSession = { id: "p2", projectId: "p", title: "", startedAt: 0, updatedAt: 0, messages: [{ role: "user", content: "prove it", at: 0 }] };
+    await runTurn(s, { provider, model: "neon", projectName: "P", memory: "", execute: async (c) => ({ name: c.name, args: c.args, ok: false, output: "error", protected: false }), onEvent: () => {} });
+    expect(s.messages.some((m) => m.role === "user" && m.content === PROVER_NUDGE)).toBe(false);
   });
 });
