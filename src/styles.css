@@ -1313,3 +1313,21 @@ button.plan-proved-head .chev { color: var(--muted); transition: transform 0.12s
 .current-step { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--muted); padding: 6px 12px; border: 1px dashed var(--border-strong); border-radius: 99px; width: fit-content !important; max-width: 100% !important; margin-left: 0 !important; }
 .current-step b { color: var(--text); }
 .current-step span { min-width: 0; overflow-wrap: anywhere; }
+
+/* The chat timeline: everything that is not a message sits on the assistant's text column, quietly. */
+.event-note, .working, .no-reply { margin-left: 40px !important; width: calc(100% - 40px) !important; max-width: 780px !important; }
+.event-note { border: 0; border-left: 2px solid var(--border-strong); border-radius: 0 8px 8px 0; background: transparent; padding: 3px 0 3px 12px; }
+.event-note b { color: var(--text); font-weight: 600; }
+.event-note.note-auto { border-left-color: var(--accent-edge); }
+.event-note.note-reminder, .event-note.note-mack { opacity: 0.8; }
+.event-note.note-open { border: 1px solid var(--border); border-left: 2px solid var(--border-strong); border-radius: 0 12px 12px 0; background: var(--surface-2); width: calc(100% - 40px) !important; }
+.event-note.note-auto.note-open { border-left-color: var(--accent-edge); }
+.working { display: grid; gap: 6px; }
+.working .thinking { padding-left: 0; }
+.working .current-step { margin: 0 !important; border: 0; border-radius: 0; padding: 0; width: auto !important; font-size: 12.5px; }
+.working .current-step > svg { flex: none; color: var(--accent-text); }
+.current-step-label { color: var(--faint); }
+.no-reply { display: flex; gap: 10px; align-items: flex-start; padding: 10px 14px; border-radius: 12px; border: 1px solid color-mix(in srgb, var(--bad) 30%, transparent); background: var(--bad-soft); font-size: 13px; }
+.no-reply > svg { flex: none; color: var(--bad); margin-top: 2px; }
+.no-reply b { display: block; margin-bottom: 2px; }
+.no-reply .md, .no-reply p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.55; }
