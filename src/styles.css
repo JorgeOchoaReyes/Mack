@@ -1293,3 +1293,8 @@ button.plan-proved-head .chev { color: var(--muted); transition: transform 0.12s
 .models-role { font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--faint); }
 /* A line explaining a group of settings (Settings → Prover models). */
 .field-note { margin: 2px 0 6px; }
+
+/* Which plan step the assistant is on while it works (ChatPage). */
+.current-step { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--muted); padding: 6px 12px; border: 1px dashed var(--border-strong); border-radius: 99px; width: fit-content !important; max-width: 100% !important; margin-left: 0 !important; }
+.current-step b { color: var(--text); }
+.current-step span { min-width: 0; overflow-wrap: anywhere; }
