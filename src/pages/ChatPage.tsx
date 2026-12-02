@@ -22,6 +22,7 @@ import {
 } from "../api";
 import { CodeEditor } from "../components/CodeEditor";
 import { Activity } from "../components/chat/Activity";
+import { freshLiveness, LiveStatus, nextLiveness, type Liveness } from "../components/chat/LiveStatus";
 import { Composer, type SlashCommand } from "../components/chat/Composer";
 import { Markdown, splitChoices, visible } from "../components/chat/Markdown";
 import { Logo } from "../components/Logo";
@@ -110,6 +111,23 @@ export function ChatPage({ project, hasProjects, onCreateProject, incomingDraft,
     setStreaming("");
   };
   const [status, setStatus] = useState("");
+  // Whether the model is still sending anything (the live line and its thinking popup), at most once a frame.
+  const liveRef = useRef<Liveness>(freshLiveness());
+  const [live, setLive] = useState<Liveness>(liveRef.current);
+  const liveFrame = useRef(0);
+  const touchLive = (e: Parameters<typeof nextLiveness>[1] | "reset") => {
+    liveRef.current = e === "reset" ? freshLiveness() : nextLiveness(liveRef.current, e);
+    if (liveFrame.current) return;
+    liveFrame.current = requestAnimationFrame(() => {
+      liveFrame.current = 0;
+      setLive(liveRef.current);
+    });
+  };
+  // A turn that starts on its own (Autopilot, a reminder) starts the live line afresh too.
+  useEffect(() => {
+    if (busy) touchLive("reset");
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [busy]);
   /** Bumped by /paper: the plan panel writes the paper and shows its progress. */
   const [paperRequest, setPaperRequest] = useState(0);
   const [error, setError] = useState("");
@@ -245,6 +263,8 @@ export function ChatPage({ project, hasProjects, onCreateProject, incomingDraft,
           if (e.type === "done" && cur) void api.listSessions(cur.projectId).then(setSessions);
           return;
         }
+        if (e.type === "delta" || e.type === "thinking" || e.type === "progress" || e.type === "assistant" || e.type === "tool") touchLive(e);
+        if (e.type === "thinking" || e.type === "progress") return;
         if (e.type === "delta") return addDelta(e.text);
         if (e.type === "spend")
           return setSession((cur2) =>
@@ -318,6 +338,7 @@ export function ChatPage({ project, hasProjects, onCreateProject, incomingDraft,
     if (!busy) {
       setBusy(true);
       setStatus("Thinking…");
+      touchLive("reset");
     }
     try {
       const id = await api.sendChat(projectId, session?.id ?? null, text, { sendNow, attachments: files, auto: !session && (autopilot || newChatAuto) });
@@ -653,23 +674,13 @@ I am new to this. Explain the problem in plain words, tell me honestly how hard 
           {/* While it works: what it is doing now and, below, which plan step that is for. */}
           {busy && (
             <div className="working fade-in">
-              {!(streaming && visible(streaming)) && (
-                <div className="thinking">
-                  <span className="dots">
-                    <i />
-                    <i />
-                    <i />
-                  </span>
-                  {status || "Thinking"}
-                </div>
-              )}
+              <LiveStatus live={live} status={status} model={settings.models[settings.provider] ?? ""} onStop={() => session && void api.stopChat(session.id)} />
               {currentStep && (
                 <div className="current-step" title={currentStep.why ? `Why: ${currentStep.why}` : undefined}>
                   <ListChecks size={13} />
                   <span>
                     <span className="current-step-label">{currentStep.status === "doing" ? "Working on" : "Next step"}</span> <b>{currentStep.id}</b> · {currentStep.title}
                   </span>
-                  {streaming && visible(streaming) && status && <span className="muted"> · {status}</span>}
                 </div>
               )}
             </div>
