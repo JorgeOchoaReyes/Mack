@@ -42,6 +42,8 @@ type Props = {
   auto: boolean;
   onAuto: (on: boolean) => void;
   spend?: string;
+  /** Opens the breakdown of the chat's cost by model. */
+  onSpend?: () => void;
   /** Opens the pull request panel (own repository or the Mack one). */
   onPullRequest?: () => void;
   /** Writes the paper of what Lean verified (/paper). */
@@ -90,6 +92,13 @@ export function Composer(p: Props) {
   };
 
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    // A command typed out in full and run here (/models, /memory, /new …) runs on Enter, instead of going to the
+    // assistant as a message; one that is meant to be sent (/skill) is sent as before.
+    const exact = slash ? p.commands.find((c) => c.name === p.value.trim()) : undefined;
+    if (e.key === "Enter" && !e.shiftKey && exact?.run) {
+      e.preventDefault();
+      return pick(exact);
+    }
     if (matches.length) {
       if (e.key === "ArrowDown") return e.preventDefault(), setActive((a) => (a + 1) % matches.length);
       if (e.key === "ArrowUp") return e.preventDefault(), setActive((a) => (a - 1 + matches.length) % matches.length);
@@ -204,7 +213,11 @@ export function Composer(p: Props) {
           >
             <Rocket size={14} /> Autopilot{p.auto ? " on" : ""}
           </button>
-          {p.spend && <span className="spend-chip" title="What this chat's model calls have cost, sub-agents and suggestions included">{p.spend}</span>}
+          {p.spend && (
+            <button type="button" className="spend-chip" title="What this chat has cost, with the proof runs it started: click for the breakdown by model" onClick={p.onSpend}>
+              {p.spend}
+            </button>
+          )}
           <span className="composer-hint">{p.busy ? "Enter sends now · it reaches the assistant between steps" : "Enter to send · Shift+Enter for a new line · / for commands"}</span>
           <div className="composer-actions">
             {p.busy ? (

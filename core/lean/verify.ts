@@ -67,10 +67,29 @@ export function parseAxioms(line: string): { usesSorry: boolean; axioms: string[
   return { usesSorry, axioms };
 }
 
+/** One namespace in a name Lean prints: `Foo.` or `«2001.02665».`. */
+const NAMESPACE = /^(?:«[^»\n]*»|[\p{L}_][\p{L}\p{N}_'!?]*)\./u;
+
+/**
+ * What follows the theorem's name at the start of `text`, where Lean may print the name with the namespaces it was
+ * declared in (a statement inside `namespace A.«B»` is reported as `A.«B».thm`), provided `next` matches it. Undefined
+ * when `text` does not start with the name, qualified or not, followed by `next`.
+ */
+export function afterName(text: string, thm: string, next: RegExp): string | undefined {
+  let rest = text;
+  for (let i = 0; i < 64; i++) {
+    if (rest.startsWith(thm) && next.test(rest.slice(thm.length))) return rest.slice(thm.length);
+    const ns = NAMESPACE.exec(rest);
+    if (!ns) return undefined;
+    rest = rest.slice(ns[0].length);
+  }
+  return undefined;
+}
+
 function startsWithTypeHead(text: string, thm: string): boolean {
-  let rest = text.startsWith("@") ? text.slice(1) : text;
-  if (!rest.startsWith(thm)) return false;
-  rest = rest.slice(thm.length);
+  let rest: string | undefined = text.startsWith("@") ? text.slice(1) : text;
+  rest = afterName(rest, thm, /^(?: : |\.\{)/);
+  if (rest === undefined) return false;
   if (rest.startsWith(".{")) {
     const close = rest.indexOf("}");
     if (close === -1 || !/^[\p{L}\p{N}_,\s]*$/u.test(rest.slice(2, close))) return false;
@@ -95,11 +114,19 @@ export function harnessReport(output: string, marker: string, thm: string): { ax
   }
   if (normalized.split(marker).length - 1 !== 1) return undefined;
   const report = normalized.slice(start + line.length);
-  const nl = report.indexOf("\n");
-  if (nl === -1) return undefined;
-  const axiomLine = report.slice(0, nl);
-  const rest = report.slice(nl + 1);
-  const tail = axiomLine.startsWith(`'${thm}' `) ? axiomLine.slice(thm.length + 3) : undefined;
+  const lines = report.split("\n");
+  if (lines.length < 2) return undefined;
+  // Lean wraps a long `#print axioms` line (a long, namespaced name) after its commas: the report's axiom list runs
+  // to the line that closes it, and is read as one line.
+  let axiomLine = lines[0];
+  let k = 1;
+  if (axiomLine.includes("depends on axioms: [")) {
+    while (!axiomLine.trimEnd().endsWith("]") && k < lines.length && /^\s/.test(lines[k])) axiomLine = `${axiomLine.trimEnd()} ${lines[k++].trim()}`;
+  }
+  const rest = lines.slice(k).join("\n");
+  // `'thm' depends on …`, the name qualified by its namespaces if it has any.
+  const quoted = axiomLine.startsWith("'") ? afterName(axiomLine.slice(1), thm, /^' /) : undefined;
+  const tail = quoted?.startsWith("' ") ? quoted.slice(2) : undefined;
   const wellFormed =
     tail !== undefined &&
     (tail === "does not depend on any axioms" ||

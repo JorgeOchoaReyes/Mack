@@ -31,9 +31,13 @@ jobs:
     timeout-minutes: 300
     steps:
       # On a pull request from this repository, the branch itself, so the checked catalogue can be committed to it.
+      # With MACK_BENCH_TOKEN (a token of the repo's owner) the commit of the checked catalogue starts the pull
+      # request's checks; a commit made with the workflow's own token does not, and the pull request then waits for a
+      # push of its own before it can be merged.
       - uses: actions/checkout@v4
         with:
           ref: ${{ github.event_name == 'pull_request' && github.event.pull_request.head.repo.full_name == github.repository && github.head_ref || '' }}
+          token: ${{ secrets.MACK_BENCH_TOKEN || github.token }}
       - uses: actions/setup-node@v4
         with:
           node-version: 22

@@ -321,10 +321,13 @@ export function registerChat(d: Deps): ChatControl {
     let provider = d.makeProvider(s);
     if (session) {
       const { meter, price } = d.newMeter(s, model, session.costUsd ?? 0, false);
+      // A chat from before costs were kept per model counts what it had spent under its model.
+      meter.byModel = session.costByModel ?? (session.costUsd ? { [model]: session.costUsd } : {});
       provider = metered(provider, price, meter, {
         onCharge: (m) => {
           session.costUsd = m.spent;
-          send({ sessionId: session.id, event: { type: "spend", usd: m.spent, limit: m.limit, estimated: m.estimated } });
+          session.costByModel = { ...m.byModel };
+          send({ sessionId: session.id, event: { type: "spend", usd: m.spent, limit: m.limit, estimated: m.estimated, byModel: session.costByModel, proofs: session.proofCostByModel } });
         },
         onCap: () => ctl?.abort(),
       });
@@ -469,6 +472,15 @@ export function registerChat(d: Deps): ChatControl {
             },
             { projectId: session.projectId, file: path, signal: ctl.signal },
           );
+          // What the run spent counts toward this chat, by model, beside the chat's own calls.
+          const runSpend = record.spentByModel ?? (record.spentUsd ? { [record.model]: record.spentUsd } : {});
+          if (Object.keys(runSpend).length) {
+            const sum = { ...session.proofCostByModel };
+            for (const [m, usd] of Object.entries(runSpend)) sum[m] = (sum[m] ?? 0) + usd;
+            session.proofCostByModel = sum;
+            saveSession(session);
+            send({ sessionId: session.id, event: { type: "spend", usd: session.costUsd ?? 0, limit: 0, estimated: false, byModel: session.costByModel, proofs: sum } });
+          }
           const solved = record.events.find((x): x is Extract<RunEvent, { type: "solved" }> => x.type === "solved");
           return solved
             ? `verified: the strict verifier accepted a proof (run ${record.id} in History; axioms: ${solved.axioms.join(", ") || "none"}):\n\`\`\`lean\n${solved.proof}\`\`\``

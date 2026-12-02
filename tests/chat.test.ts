@@ -207,3 +207,23 @@ describe("web helpers", () => {
     vi.unstubAllGlobals();
   });
 });
+
+describe("spend by model", () => {
+  it("counts each call under the model it named", async () => {
+    const { metered } = await import("../core/model/metered");
+    const meter = { spent: 0, limit: 0, estimated: false };
+    const fake = { name: "f", listModels: async () => [], chat: async () => ({ content: "ok", usage: { promptTokens: 1_000_000, completionTokens: 0 } }) } as never;
+    const p = metered(fake, { input: 2, output: 10 }, meter);
+    await (p as { chat: (r: unknown) => Promise<unknown> }).chat({ model: "neon", messages: [] });
+    await (p as { chat: (r: unknown) => Promise<unknown> }).chat({ model: "deepseek", messages: [] });
+    await (p as { chat: (r: unknown) => Promise<unknown> }).chat({ model: "neon", messages: [] });
+    expect(meter.spent).toBeCloseTo(6);
+    expect((meter as { byModel?: Record<string, number> }).byModel).toEqual({ neon: 4, deepseek: 2 });
+  });
+
+  it("adds a chat's own spend and its proof runs' spend", async () => {
+    const { chatSpend } = await import("../src/pages/ChatPage");
+    expect(chatSpend({ costUsd: 0.5, proofCostByModel: { deepseek: 1.25, neon: 0.25 } })).toEqual({ chat: 0.5, proofs: 1.5, total: 2 });
+    expect(chatSpend({})).toEqual({ chat: 0, proofs: 0, total: 0 });
+  });
+});

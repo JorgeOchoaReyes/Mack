@@ -1,6 +1,6 @@
 import { UltramathView } from "../components/UltramathView";
 import type { Proved, RunEvent, SwarmRecord } from "../api";
-import { AlarmClock, ArrowDown, Cloud, CloudDownload, CloudUpload, Brain, Check, ChevronRight, PanelLeftClose, PanelLeftOpen, Rocket, Users, Download, ExternalLink, GitCompare, GitPullRequest, KeyRound, FolderPlus, ListChecks, MessageSquarePlus, ShieldAlert, ShieldCheck, Terminal, Trash2, Wrench, X } from "lucide-react";
+import { AlarmClock, ArrowDown, CircleDollarSign, Cpu, Cloud, CloudDownload, CloudUpload, Brain, Check, ChevronRight, PanelLeftClose, PanelLeftOpen, Rocket, Users, Download, ExternalLink, GitCompare, GitPullRequest, KeyRound, FolderPlus, ListChecks, MessageSquarePlus, ShieldAlert, ShieldCheck, Terminal, Trash2, Wrench, X } from "lucide-react";
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   api,
@@ -26,9 +26,12 @@ import { Composer, type SlashCommand } from "../components/chat/Composer";
 import { Markdown, splitChoices, visible } from "../components/chat/Markdown";
 import { Logo } from "../components/Logo";
 import { PlanView } from "../components/PlanView";
+import type { PlanStep } from "../../core/chat/plan";
 import { ShowMe } from "../components/ShowMe";
 import { Resizer, usePanelWidth } from "../components/Resizer";
-import { formatUsd } from "../../core/model/metered";
+import { formatUsd, priceFor } from "../../core/model/metered";
+import { providerInfo } from "../../core/model/providers";
+import { EFFORT_LABELS } from "../../core/model/provider";
 import { Badge, Button, Spinner, timeAgo, Toggle } from "../components/ui";
 
 type Props = {
@@ -112,7 +115,7 @@ export function ChatPage({ project, hasProjects, onCreateProject, incomingDraft,
   const [error, setError] = useState("");
   const [suggestion, setSuggestion] = useState<string | null>(null);
   const [approvals, setApprovals] = useState<PendingApproval[]>([]);
-  const [panel, setPanel] = useState<"none" | "memory" | "tools" | "review" | "swarms" | "cloud">("none");
+  const [panel, setPanel] = useState<"none" | "memory" | "tools" | "review" | "swarms" | "cloud" | "models" | "cost">("none");
   const [secretMarks, setSecretMarks] = useState<Record<number, Finding[]>>({});
   const [planOpen, setPlanOpenState] = useState(planOpenAtStart);
   /** The list of chats at the left; folded to a narrow rail when closed. */
@@ -243,7 +246,10 @@ export function ChatPage({ project, hasProjects, onCreateProject, incomingDraft,
           return;
         }
         if (e.type === "delta") return addDelta(e.text);
-        if (e.type === "spend") return setSession((cur2) => (cur2 && cur2.id === w.sessionId ? { ...cur2, costUsd: e.usd } : cur2));
+        if (e.type === "spend")
+          return setSession((cur2) =>
+            cur2 && cur2.id === w.sessionId ? { ...cur2, costUsd: e.usd, ...(e.byModel ? { costByModel: e.byModel } : {}), ...(e.proofs ? { proofCostByModel: e.proofs } : {}) } : cur2,
+          );
         if (e.type === "status") return setStatus(e.message);
         if (e.type === "error") setError(e.message);
         if (e.type === "assistant" || e.type === "tool") {
@@ -345,6 +351,9 @@ I am new to this. Explain the problem in plain words, tell me honestly how hard 
 
   // What Lean has proved in this problem, for `/showme`.
   const [proved, setProved] = useState<Proved[]>([]);
+  // The plan's steps, for the line that says which one the assistant is on while it works.
+  const [planSteps, setPlanSteps] = useState<PlanStep[]>([]);
+  const currentStep = planSteps.find((x) => x.status === "doing") ?? planSteps.find((x) => x.status === "todo");
   const [showMe, setShowMeState] = useState<{ file: string; id?: string } | null>(null);
   const setShowMe = (file: string, id?: string) => setShowMeState({ file, id });
   // Bumped when a walkthrough closes, so the plan's list of saved ones catches any new one.
@@ -352,9 +361,19 @@ I am new to this. Explain the problem in plain words, tell me honestly how hard 
   useEffect(() => {
     if (!projectId) return;
     let live = true;
-    void api.getPlan(projectId).then((p) => live && setProved(p.proved ?? [])).catch(() => live && setProved([]));
+    void api
+      .getPlan(projectId)
+      .then((p) => {
+        if (!live) return;
+        setProved(p.proved ?? []);
+        setPlanSteps(p.steps ?? []);
+      })
+      .catch(() => live && setProved([]));
     const off = api.onChatEvent((w: ChatWire) => {
-      if ("plan" in w && w.projectId === projectId) setProved(w.plan.proved ?? []);
+      if ("plan" in w && w.projectId === projectId) {
+        setProved(w.plan.proved ?? []);
+        setPlanSteps(w.plan.steps ?? []);
+      }
     });
     return () => {
       live = false;
@@ -386,6 +405,7 @@ I am new to this. Explain the problem in plain words, tell me honestly how hard 
         setPaperRequest(Date.now());
       },
     },
+    { name: "/models", hint: "Which models do the work: the chat and plan, and the proof attempts", group: "Panels", run: () => setPanel("models") },
     { name: "/memory", hint: "What Mack remembers about this problem", group: "Panels", run: () => setPanel("memory") },
     { name: "/review", hint: "Uncommitted changes; open a pull request", group: "Panels", run: () => setPanel("review") },
     { name: "/pr", hint: "Open a pull request with this chat's work: in your repository or the Mack one", group: "Panels", run: () => setPanel("review") },
@@ -517,6 +537,8 @@ I am new to this. Explain the problem in plain words, tell me honestly how hard 
               </p>
             </div>
           ))}
+        {panel === "cost" && session && <CostPanel session={session} settings={settings} onClose={() => setPanel("none")} />}
+        {panel === "models" && <ModelsPanel settings={settings} chatEffort={effort} onClose={() => setPanel("none")} />}
         {panel === "tools" && <ToolsPanel health={health} settings={settings} saveSettings={saveSettings} sessionId={session?.id} onClose={() => setPanel("none")} />}
 
         <div
@@ -638,6 +660,16 @@ I am new to this. Explain the problem in plain words, tell me honestly how hard 
               {status || "Thinking"}
             </div>
           )}
+          {/* While it works, which plan step it is on: shown even while its thinking or reply is streaming. */}
+          {busy && currentStep && (
+            <div className="current-step fade-in" title={currentStep.why ? `Why: ${currentStep.why}` : undefined}>
+              <ListChecks size={13} />
+              <span>
+                {currentStep.status === "doing" ? "Working on" : "Next"} step <b>{currentStep.id}</b>: {currentStep.title}
+              </span>
+              {streaming && visible(streaming) && status && <span className="muted"> · {status}</span>}
+            </div>
+          )}
           {!following && session && (
             <button className="jump-latest fade-in" title="Scroll to the newest message and follow the chat again" onClick={toBottom}>
               <ArrowDown size={13} /> {busy ? "Jump to latest (still writing)" : "Jump to latest"}
@@ -672,7 +704,8 @@ I am new to this. Explain the problem in plain words, tell me honestly how hard 
               setSession({ ...session, effort: v });
             } else await saveSettings({ chatEffort: v });
           }}
-          spend={session?.costUsd !== undefined ? formatUsd(session.costUsd) : undefined}
+          spend={session && (session.costUsd !== undefined || session.proofCostByModel) ? formatUsd(chatSpend(session).total) : undefined}
+          onSpend={() => setPanel(panel === "cost" ? "none" : "cost")}
           auto={session ? session.auto === true : newChatAuto}
           onAuto={async (on) => {
             if (session) {
@@ -880,25 +913,17 @@ const Conversation = memo(function Conversation({ messages, projectId, secretMar
               <Stamp at={m.at} />
             </div>
           );
-        if (m.source === "auto")
-          return (
-            <div key={k} className="event-note fade-in">
-              <Rocket size={13} />
-              <span>
-                <b>Autopilot</b> {m.content.split("\n")[0].slice(0, 200)}
-              </span>
-              <Stamp at={m.at} />
-            </div>
-          );
+        if (m.source === "auto") return <Note key={k} icon={<Rocket size={13} />} label="Autopilot" text={m.content} limit={200} at={m.at} />;
         if (m.source === "reminder" || m.source === "job")
           return (
-            <div key={k} className="event-note fade-in">
-              {m.source === "reminder" ? <AlarmClock size={13} /> : <Terminal size={13} />}
-              <span>
-                <b>{m.source === "reminder" ? "Reminder" : "Background work"}</b> {m.content.split("\n")[0].slice(0, 300)}
-              </span>
-              <Stamp at={m.at} />
-            </div>
+            <Note
+              key={k}
+              icon={m.source === "reminder" ? <AlarmClock size={13} /> : <Terminal size={13} />}
+              label={m.source === "reminder" ? "Reminder" : "Background work"}
+              text={m.content}
+              limit={300}
+              at={m.at}
+            />
           );
         return (
           <div key={k} className="msg user fade-in">
@@ -1460,6 +1485,165 @@ function SwarmsPanel({ projectId, sessionId, onClose }: { projectId: string; ses
           </details>
         );
       })}
+    </div>
+  );
+}
+
+/** `code` in a note's text as code; the rest as it is. */
+function NoteBody({ text }: { text: string }) {
+  return <>{text.split(/(`[^`\n]+`)/g).map((x, i) => (/^`[^`]+`$/.test(x) ? <code key={i}>{x.slice(1, -1)}</code> : x))}</>;
+}
+
+/**
+ * A note from Autopilot, a reminder or background work. Folded, it is one line: its first line up to `limit`
+ * characters, with Show all. Open, it is a card: the label, time and Show less on top, the whole text below.
+ */
+function Note({ icon, label, text, limit, at }: { icon: React.ReactNode; label: string; text: string; limit: number; at?: number }) {
+  const [open, setOpen] = useState(false);
+  const first = text.split("\n")[0];
+  const cut = first.length > limit || text.trim() !== first.trim();
+  if (open)
+    return (
+      <div className="event-note note-open fade-in">
+        <div className="note-head">
+          {icon}
+          <b>{label}</b>
+          <Stamp at={at} />
+          <button className="note-more" onClick={() => setOpen(false)}>
+            Show less
+          </button>
+        </div>
+        <div className="note-full">
+          <NoteBody text={text.trim()} />
+        </div>
+      </div>
+    );
+  return (
+    <div className="event-note fade-in">
+      {icon}
+      <span>
+        <b>{label}</b> <NoteBody text={first.length > limit ? `${first.slice(0, limit).replace(/\s+\S*$/, "")}…` : first} />
+        {cut && (
+          <>
+            {first.length > limit ? "" : " …"}{" "}
+            <button className="note-more" onClick={() => setOpen(true)}>
+              Show all
+            </button>
+          </>
+        )}
+      </span>
+      <Stamp at={at} />
+    </div>
+  );
+}
+
+/** /models: which model does which work, at what price and thinking level. */
+function ModelsPanel({ settings, chatEffort, onClose }: { settings: Settings; chatEffort: string; onClose: () => void }) {
+  const chatModel = settings.models[settings.provider];
+  const provers = settings.proverModel
+    .split(",")
+    .map((m) => m.trim())
+    .filter(Boolean);
+  const price = (model: string) => {
+    const p = priceFor(settings.prices, model, settings.assumedPrice);
+    return `${formatUsd(p.price.input)} in / ${formatUsd(p.price.output)} out per million tokens${p.assumed ? " (assumed: no price saved)" : ""}`;
+  };
+  const effortLabel = (e: string) => EFFORT_LABELS[e as keyof typeof EFFORT_LABELS] ?? e;
+  return (
+    <div className="chat-panel">
+      <div className="row gap-sm">
+        <Cpu size={16} />
+        <b>Models</b>
+        <button className="icon-btn" style={{ marginLeft: "auto" }} onClick={onClose} aria-label="Close">
+          <X size={15} />
+        </button>
+      </div>
+      <div className="models-list">
+        <div className="models-row">
+          <div className="models-role">Chat, plan and Autopilot</div>
+          <div>
+            <b>{chatModel || "none chosen"}</b> <span className="muted small">on {providerInfo(settings.provider).label}</span>
+          </div>
+          <div className="muted small">
+            {chatModel ? price(chatModel) : ""} · thinking {effortLabel(chatEffort)}
+          </div>
+          <div className="small">Talks with you, makes the plan, splits the problem into lemmas and decides what to try.</div>
+        </div>
+        <div className="models-row">
+          <div className="models-role">Proof attempts (prover)</div>
+          {provers.length ? (
+            provers.map((m) => (
+              <div key={m}>
+                <b>{m}</b> <span className="muted small">on {providerInfo(settings.proverProvider).label}</span>
+                <div className="muted small">
+                  {price(m)} · thinking {effortLabel(settings.proofEffort)}
+                </div>
+              </div>
+            ))
+          ) : (
+            <div>
+              <b>Same as the chat model</b>
+              <div className="muted small">No prover model is set, so {chatModel || "the chat model"} writes every proof attempt too.</div>
+            </div>
+          )}
+          <div className="small">Writes the Lean proofs in proof runs: most of the attempts, and most of the cost.</div>
+        </div>
+      </div>
+      <p className="muted small">Change them in Settings: the chat model under Setup → Model, the prover under General → Prover models.</p>
+    </div>
+  );
+}
+
+/** What a chat has cost: its own model calls, and the proof runs it started, each by model. */
+export function chatSpend(session: Pick<ChatSession, "costUsd" | "costByModel" | "proofCostByModel">): { chat: number; proofs: number; total: number } {
+  const chat = session.costUsd ?? 0;
+  const proofs = Object.values(session.proofCostByModel ?? {}).reduce((a, b) => a + b, 0);
+  return { chat, proofs, total: chat + proofs };
+}
+
+/** The chat's cost, by model: clicking the cost beside the chat box opens it. */
+function CostPanel({ session, settings, onClose }: { session: ChatSession; settings: Settings; onClose: () => void }) {
+  const { chat, proofs, total } = chatSpend(session);
+  const provers = settings.proverModel.split(",").map((m) => m.trim());
+  const role = (m: string) => (provers.includes(m) ? "prover" : m === settings.models[settings.provider] ? "main model" : "");
+  const rows = (by: Record<string, number> | undefined, fallback?: number) => {
+    const entries = Object.entries(by ?? {}).filter(([, usd]) => usd > 0);
+    if (!entries.length && fallback) return [["(not kept per model for this chat)", fallback] as [string, number]];
+    return entries.sort((a, b) => b[1] - a[1]);
+  };
+  const Table = ({ title, sum, data }: { title: string; sum: number; data: [string, number][] }) => (
+    <div className="models-row">
+      <div className="models-role">
+        {title} · {formatUsd(sum)}
+      </div>
+      {data.length ? (
+        data.map(([m, usd]) => (
+          <div key={m} className="cost-line">
+            <span>
+              <b>{m}</b> {role(m) && <span className="muted small">{role(m)}</span>}
+            </span>
+            <span>{formatUsd(usd)}</span>
+          </div>
+        ))
+      ) : (
+        <div className="muted small">Nothing yet.</div>
+      )}
+    </div>
+  );
+  return (
+    <div className="chat-panel">
+      <div className="row gap-sm">
+        <CircleDollarSign size={16} />
+        <b>This chat's cost: {formatUsd(total)}</b>
+        <button className="icon-btn" style={{ marginLeft: "auto" }} onClick={onClose} aria-label="Close">
+          <X size={15} />
+        </button>
+      </div>
+      <div className="models-list">
+        <Table title="The chat (plan, talk, Autopilot)" sum={chat} data={rows(session.costByModel, chat)} />
+        <Table title="Proof runs it started" sum={proofs} data={rows(session.proofCostByModel)} />
+      </div>
+      <p className="muted small">Each run's full cost is also in Proof attempts (History). Costs use the prices saved in Setup; a model with no price saved is counted at the assumed price.</p>
     </div>
   );
 }

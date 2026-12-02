@@ -63,7 +63,12 @@ export type AutoNext = { stop: string } | { message: string; extendAsks: number 
 export const GOAL_EVERY = 5;
 
 /** The main goal, as the plan states it, for the messages that keep it in view. */
-const goalOf = (plan: Plan) => plan.goal.trim().replace(/\s+/g, " ").slice(0, 300);
+export const GOAL_CHARS = 600;
+const goalOf = (plan: Plan) => {
+  const goal = plan.goal.trim().replace(/\s+/g, " ");
+  // A long goal is cut at a word, and says so, instead of mid-word ("…building verifi").
+  return goal.length <= GOAL_CHARS ? goal : `${goal.slice(0, GOAL_CHARS).replace(/\s+\S*$/, "")}…`;
+};
 
 /** Sent every GOAL_EVERY turns while steps remain: try the main result now, or name what blocks it and make that next. */
 export function goalCheck(plan: Plan): string {

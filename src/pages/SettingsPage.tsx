@@ -410,7 +410,7 @@ function ProverModel({ settings, saveSettings }: { settings: Settings; saveSetti
     <>
       <Field
         label="Prover models"
-        tip="Models trained for Lean proofs write the attempts; your main model plans."
+        tip="Write the proof attempts in proof runs: most of the attempts, and most of the cost. Your main model (Setup → Model) still talks with you and plans. Empty: the main model writes the attempts too."
       >
         <div className="inline-fields">
           <select className="input" style={{ width: 150, flex: "none" }} value={settings.proverProvider} onChange={(e) => void saveSettings({ proverProvider: e.target.value as ProviderId })}>
@@ -430,6 +430,17 @@ function ProverModel({ settings, saveSettings }: { settings: Settings; saveSetti
           />
         </div>
       </Field>
+      <p className="muted small field-note">
+        <b>{settings.models[settings.provider] || "Your main model"}</b> plans and talks with you;{" "}
+        {models.length ? (
+          <>
+            <b>{models.join(", ")}</b> {models.length === 1 ? "writes" : "write"} the proof attempts.
+          </>
+        ) : (
+          <>with no prover model set, it writes the proof attempts too. A cheaper prover saves most of the cost.</>
+        )}{" "}
+        Type <code>/models</code> in a chat to see both.
+      </p>
       {models.map((model) => {
         const price = settings.prices[model];
         return (

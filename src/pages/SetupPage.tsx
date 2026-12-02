@@ -340,7 +340,10 @@ function ModelStep({ settings, ready, keyReady, saveSettings, onChanged }: { set
 
   return (
     <StepCard n={3} icon={Cpu} title={`Model on ${info.label}`} ready={ready}>
-      <p className="muted">Pick a strong reasoning or coding model. Stronger models solve more problems in fewer attempts, at a higher price per attempt. Models marked cheap cost $2 or less per million output tokens.</p>
+      <p className="muted">
+        This is the <b>main model</b>: it talks with you, makes the plan, splits a problem into lemmas and decides what to try, in the chat and on Autopilot. Pick a strong reasoning model. Proof attempts can go to a cheaper{" "}
+        <b>prover model</b> instead (Settings → General → Prover models), which is where most of the cost is. Models marked cheap cost $2 or less per million output tokens.
+      </p>
       {!keyReady ? (
         <p className="muted small">Add your key first to list the models your account can use.</p>
       ) : (

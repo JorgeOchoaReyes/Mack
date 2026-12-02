@@ -333,9 +333,12 @@ nav { display: flex; flex-direction: column; gap: 2px; }
 .nudge li.ok { color: var(--ok); }
 
 /* Pages */
-.page { max-width: 820px; margin: 0 auto; padding: 32px 28px 64px; display: grid; gap: 18px; align-content: start; }
+/* Pages use the width they have, from the left; the chat keeps its centred reading column. */
+.page { max-width: 1240px; margin: 0; padding: 32px 36px 64px; display: grid; gap: 18px; align-content: start; }
 .page-head { display: grid; gap: 6px; margin-bottom: 4px; justify-items: start; }
 .page-head h1 { font-size: 26px; font-weight: 680; }
+/* Prose stays a readable line length on a wide page. */
+.page-head p { max-width: 880px; }
 .mono-title { font-family: var(--mono) !important; font-size: 20px !important; }
 .readiness { display: flex; align-items: center; gap: 12px; width: 100%; margin-top: 6px; }
 .readiness-bar { flex: 1; max-width: 260px; height: 6px; border-radius: 99px; background: var(--sunken); border: 1px solid var(--border); overflow: hidden; }
@@ -515,6 +518,10 @@ body:has(.resizer.dragging) { cursor: col-resize; user-select: none; }
 
 .spend-chip { font-size: 12px; font-family: var(--mono, ui-monospace, monospace); padding: 1px 8px; border-radius: 99px; border: 1px solid var(--border); color: var(--muted); }
 .spend-chip.warn { color: var(--warn); border-color: var(--warn); }
+button.spend-chip { background: transparent; cursor: pointer; }
+button.spend-chip:hover { color: var(--text); border-color: var(--border-strong); }
+/* The chat's cost by model (ChatPage CostPanel). */
+.cost-line { display: flex; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums; }
 .price-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .input.price { width: 80px; margin-left: 4px; }
 
@@ -533,6 +540,9 @@ body:has(.resizer.dragging) { cursor: col-resize; user-select: none; }
 
 .chat-scroll { padding: 26px clamp(16px, 4vw, 48px) 18px; gap: 18px; align-items: stretch; scroll-behavior: smooth; }
 .chat-scroll > * { width: 100%; max-width: 820px; margin-left: auto; margin-right: auto; }
+/* Messages keep their own height: in a long chat, the flex column would otherwise squeeze a box that clips its
+   overflow (a step list, a tool card) down to a sliver, cutting off what is in it. */
+.chat-scroll > * { flex-shrink: 0; }
 
 .msg { display: flex; gap: 12px; align-items: flex-start; }
 .msg.user { justify-content: flex-end; }
@@ -591,7 +601,7 @@ body:has(.resizer.dragging) { cursor: col-resize; user-select: none; }
 .dots i:nth-child(2) { animation-delay: 0.15s; }
 .dots i:nth-child(3) { animation-delay: 0.3s; }
 
-.event-note { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--muted); padding: 6px 12px; border-radius: 99px; background: var(--surface-2); border: 1px dashed var(--border-strong); width: fit-content !important; }
+.event-note { display: flex; align-items: flex-start; gap: 8px; font-size: 12.5px; color: var(--muted); padding: 7px 12px; border-radius: 12px; background: var(--surface-2); border: 1px dashed var(--border-strong); width: fit-content !important; }
 
 .welcome { text-align: center; display: grid; justify-items: center; gap: 8px; padding-top: 6vh; }
 .welcome-logo { width: 48px; height: 48px; border-radius: 14px; background: #121000; display: grid; place-items: center; box-shadow: var(--glow); }
@@ -1053,7 +1063,7 @@ body:has(.resizer.dragging) { cursor: col-resize; user-select: none; }
 .proof-export > span:first-child { flex: 1 1 360px; }
 
 /* Settings: General, Setup and Harness updates as tabs under one heading */
-.settings-head { max-width: 820px; width: 100%; margin: 0 auto; padding: 24px 24px 0; display: grid; gap: 12px; box-sizing: border-box; }
+.settings-head { max-width: 1240px; width: 100%; margin: 0; padding: 24px 24px 0; display: grid; gap: 12px; box-sizing: border-box; }
 .settings-head h1 { font-size: 22px; font-weight: 680; }
 .settings-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
 .settings-tab { position: relative; display: inline-flex; align-items: center; gap: 6px; padding: 8px 12px; border: 0; border-bottom: 2px solid transparent; margin-bottom: -1px; background: none; color: var(--muted); font: inherit; font-size: 13.5px; font-weight: 560; cursor: pointer; }
@@ -1284,3 +1294,28 @@ button.plan-proved-head .chev { color: var(--muted); transition: transform 0.12s
 .problem-card .pill-moderate { color: var(--muted); border-color: var(--border-strong); }
 .problem-card .pill-hard { color: var(--warn); border-color: var(--warn); }
 .problem-card .pill-research { color: var(--bad); border-color: var(--bad); }
+
+/* A chat note's full text, on request (ChatPage NoteText). */
+.note-full { white-space: pre-wrap; }
+.event-note > svg, .note-head > svg { flex: none; width: 14px; height: 14px; margin-top: 2px; }
+/* An opened note: a card, its label and time on top, the whole text below at a readable size. */
+.event-note.note-open { display: grid; gap: 8px; width: 100% !important; border-radius: 12px; padding: 10px 14px 12px; border-style: solid; border-color: var(--border); }
+.note-open .note-head { display: flex; align-items: center; gap: 8px; color: var(--muted); }
+.note-open .note-head b { color: var(--text); }
+.note-open .note-head .msg-time { margin-left: auto; padding-left: 0; }
+.note-open .note-full { color: var(--text); font-size: 13.5px; line-height: 1.6; padding-left: 21px; overflow-wrap: anywhere; }
+.event-note code { font-family: var(--mono); font-size: 0.92em; padding: 0 4px; border-radius: 4px; background: var(--sunken); }
+.note-more { border: 0; background: none; padding: 0; font: inherit; font-size: 12px; color: var(--accent-text); cursor: pointer; text-decoration: underline; text-underline-offset: 2px; }
+.note-more:hover { color: var(--text); }
+
+/* /models (ChatPage ModelsPanel) */
+.models-list { display: grid; gap: 10px; }
+.models-row { display: grid; gap: 3px; padding: 10px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.models-role { font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--faint); }
+/* A line explaining a group of settings (Settings → Prover models). */
+.field-note { margin: 2px 0 6px; }
+
+/* Which plan step the assistant is on while it works (ChatPage). */
+.current-step { display: flex; align-items: center; gap: 7px; font-size: 12.5px; color: var(--muted); padding: 6px 12px; border: 1px dashed var(--border-strong); border-radius: 99px; width: fit-content !important; max-width: 100% !important; margin-left: 0 !important; }
+.current-step b { color: var(--text); }
+.current-step span { min-width: 0; overflow-wrap: anywhere; }
