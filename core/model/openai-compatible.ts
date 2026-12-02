@@ -16,6 +16,11 @@ export type ReasoningDialect = "openai" | "openrouter" | "none";
 export type ProviderOptions = {
   extraHeaders?: Record<string, string>;
   reasoning?: ReasoningDialect;
+  /**
+   * "gemini": ask Google's endpoint for thought summaries while the model thinks. They come in the answer between
+   * \<thought> tags and are passed on as thinking, so a long think shows and the stream is not silent.
+   */
+  thoughts?: "gemini";
   retries?: number;
   /** Milliseconds before the first retry; doubled each time. */
   backoffMs?: number;
@@ -82,9 +87,11 @@ function wireMessage(m: ChatMessage): Record<string, unknown> {
 }
 
 export class OpenAICompatibleProvider implements ModelProvider {
-  private readonly opts: Required<ProviderOptions>;
+  private readonly opts: Required<Omit<ProviderOptions, "thoughts">> & Pick<ProviderOptions, "thoughts">;
   /** Set once the provider refused a request for its tools: later requests offer them in the text only. */
   private noTools = false;
+  /** Set when the provider refused the request for thought summaries: it is not asked for them again. */
+  private noThoughts = false;
 
   constructor(
     readonly name: string,
@@ -93,7 +100,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
     o: ProviderOptions = {},
   ) {
     if (!/^https?:\/\//.test(baseUrl)) throw new Error(`${name}: the endpoint must be an http(s) URL`);
-    this.opts = { extraHeaders: o.extraHeaders ?? {}, reasoning: o.reasoning ?? "openai", retries: o.retries ?? 2, backoffMs: o.backoffMs ?? 1500, prices: o.prices ?? "models", idleTimeoutMs: o.idleTimeoutMs ?? 3 * 60_000, callTimeoutMs: o.callTimeoutMs ?? 20 * 60_000 };
+    this.opts = { extraHeaders: o.extraHeaders ?? {}, reasoning: o.reasoning ?? "openai", retries: o.retries ?? 2, backoffMs: o.backoffMs ?? 1500, prices: o.prices ?? "models", idleTimeoutMs: o.idleTimeoutMs ?? 3 * 60_000, callTimeoutMs: o.callTimeoutMs ?? 20 * 60_000, thoughts: o.thoughts };
   }
 
   private headers(): Record<string, string> {
@@ -115,6 +122,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
       if (this.opts.reasoning === "openrouter") body.reasoning = effort === "on" ? { enabled: true } : { effort: effort === "xhigh" ? "high" : effort };
       else if (effort !== "on") body.reasoning_effort = effort === "xhigh" ? "high" : effort;
     }
+    if (this.opts.thoughts === "gemini" && !this.noThoughts && effort !== "off") body.extra_body = { google: { thinking_config: { include_thoughts: true } } };
     if (request.tools?.length && !this.noTools) {
       body.tools = request.tools.map((t) => ({ type: "function", function: t }));
       body.tool_choice = "auto";
@@ -133,6 +141,11 @@ export class OpenAICompatibleProvider implements ModelProvider {
         return await this.once(request, () => (streamed = true));
       } catch (e) {
         // A provider that does not take function calling refuses the request: it is sent again without it.
+        // One that does not take the request for thought summaries: the same, without it.
+        if (this.opts.thoughts && !this.noThoughts && e instanceof HttpError && e.status >= 400 && e.status < 500 && /extra_body|thinking|thought|unknown|invalid/i.test(e.message)) {
+          this.noThoughts = true;
+          continue;
+        }
         if (request.tools?.length && !this.noTools && e instanceof HttpError && e.status >= 400 && e.status < 500 && /tool|function/i.test(e.message)) {
           this.noTools = true;
           continue;
@@ -192,9 +205,10 @@ export class OpenAICompatibleProvider implements ModelProvider {
     const calls = json.choices?.[0]?.message?.tool_calls ?? [];
     const text = json.choices?.[0]?.message?.content;
     if (typeof text !== "string" && !calls.length) throw new Error(`${this.name} returned no message content`);
-    const content = `${text ?? ""}${callsAsText(calls)}`;
+    const split = this.opts.thoughts ? splitThoughts(text ?? "") : { answer: text ?? "", thought: "" };
+    const content = `${split.answer}${callsAsText(calls)}`;
     request.onDelta?.(content);
-    const thinking = json.choices?.[0]?.message?.reasoning ?? json.choices?.[0]?.message?.reasoning_content;
+    const thinking = (json.choices?.[0]?.message?.reasoning ?? json.choices?.[0]?.message?.reasoning_content ?? "") + split.thought || undefined;
     return {
       content,
       ...(thinking ? { reasoning: thinking } : {}),
@@ -219,6 +233,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
     let servedModel = "";
     let reasoningTokens: number | undefined;
     const calls: WireCall[] = [];
+    const thoughtTags = this.opts.thoughts ? new ThoughtTags() : undefined;
     const handle = (line: string) => {
       if (!line.startsWith("data:")) return;
       const data = line.slice(5).trim();
@@ -238,11 +253,19 @@ export class OpenAICompatibleProvider implements ModelProvider {
         // Thinking already paid for: the call is not made again if it then stalls.
         markStreamed();
       }
-      const piece = j.choices?.[0]?.delta?.content;
-      if (piece) {
-        content += piece;
+      const raw = j.choices?.[0]?.delta?.content;
+      if (raw) {
         markStreamed();
-        onDelta(piece);
+        for (const part of thoughtTags ? thoughtTags.push(raw) : [{ thought: false, text: raw }]) {
+          if (!part.text) continue;
+          if (part.thought) {
+            reasoning += part.text;
+            onThinking?.(part.text);
+          } else {
+            content += part.text;
+            onDelta(part.text);
+          }
+        }
       }
       // Function calls stream in pieces: each call's name, then its arguments a fragment at a time.
       for (const c of j.choices?.[0]?.delta?.tool_calls ?? []) {
@@ -324,5 +347,47 @@ export class OpenAICompatibleProvider implements ModelProvider {
         .flatMap((id) => (id.startsWith("models/") ? (/embedding|imagen|veo|aqa|tts|image-generation/.test(id) ? [] : [id.slice("models/".length)]) : [id]))
         .sort()
     );
+  }
+}
+
+/** An answer's text without its \<thought> blocks, and those blocks' text (Gemini's thought summaries). */
+export function splitThoughts(text: string): { answer: string; thought: string } {
+  let thought = "";
+  const answer = text.replace(/<thought>([\s\S]*?)(<\/thought>|$)/g, (_m, t: string) => ((thought += t), ""));
+  return { answer, thought };
+}
+
+/**
+ * Splits streamed text into answer and \<thought> parts as it arrives. A tag cut between two pieces is held back
+ * until the next piece shows what it is.
+ */
+export class ThoughtTags {
+  private inThought = false;
+  private held = "";
+  push(piece: string): { thought: boolean; text: string }[] {
+    let text = this.held + piece;
+    this.held = "";
+    const out: { thought: boolean; text: string }[] = [];
+    for (;;) {
+      const tag = this.inThought ? "</thought>" : "<thought>";
+      const at = text.indexOf(tag);
+      if (at >= 0) {
+        out.push({ thought: this.inThought, text: text.slice(0, at) });
+        text = text.slice(at + tag.length);
+        this.inThought = !this.inThought;
+        continue;
+      }
+      // Keep back an ending that could be the start of the tag.
+      let keep = 0;
+      for (let n = Math.min(tag.length - 1, text.length); n > 0; n--) {
+        if (tag.startsWith(text.slice(-n))) {
+          keep = n;
+          break;
+        }
+      }
+      out.push({ thought: this.inThought, text: text.slice(0, text.length - keep) });
+      this.held = text.slice(text.length - keep);
+      return out;
+    }
   }
 }
