@@ -189,6 +189,19 @@ export const RECOVER =
 export const NO_ANSWER =
   "**No answer this time: the model replied with nothing, even after a reminder.** Sending the same message again may work, but asking for one specific step, or lowering the reasoning with the 🧠 button under the message box, works more often.";
 
+/** What an empty reply was, from what the provider said about it: for the person, and to choose how to ask again. */
+export function emptyReply(r: { finishReason?: string; reasoning?: string; reasoningTokens?: number; usage?: { completionTokens: number } }): { kind: "thought" | "blocked" | "nothing"; why: string } {
+  const finish = (r.finishReason ?? "").toLowerCase();
+  const tokens = r.usage?.completionTokens ?? 0;
+  const thinking = r.reasoningTokens ?? 0;
+  const facts = [finish ? `finish reason "${r.finishReason}"` : "", tokens ? `${tokens.toLocaleString("en-US")} output tokens${thinking ? `, ${thinking.toLocaleString("en-US")} of them thinking` : ""}` : ""].filter(Boolean).join("; ");
+  if (/content_filter|safety|blocked|recitation|prohibited/.test(finish))
+    return { kind: "blocked", why: `the provider's safety filter stopped the reply (${facts}). Rewording the request, or another model, usually gets past it.` };
+  if ((r.reasoning ?? "").trim() || thinking > 0)
+    return { kind: "thought", why: `the model thought but wrote no answer or tool call${facts ? ` (${facts})` : ""}.` };
+  return { kind: "nothing", why: `the provider returned an empty reply${facts ? ` (${facts})` : ""}.` };
+}
+
 export function systemPrompt(o: { projectName: string; memory: string; plan?: () => string; auto?: () => boolean; skills?: { name: string; description: string }[]; tools?: string[]; own?: ToolSpec[]; intro?: string; environment?: () => string }): string {
   const specs = toolSpecs(o.tools, o.own);
   const protectedTools = specs.filter((t) => t.protected).map((t) => `\`${t.name}\``);
@@ -343,6 +356,7 @@ export async function runTurn(session: ChatSession, o: TurnOptions): Promise<voi
     let reply: string;
     let tokens = 0;
     let truncated = false;
+    let empty: ReturnType<typeof emptyReply> = { kind: "nothing", why: "" };
     try {
       const r = await o.provider.chat({
         model: o.model,
@@ -358,6 +372,7 @@ export async function runTurn(session: ChatSession, o: TurnOptions): Promise<voi
       reply = r.content;
       tokens = r.usage?.completionTokens ?? 0;
       truncated = !!r.truncated;
+      empty = emptyReply(r);
     } catch (e) {
       return o.onEvent({ type: "error", message: o.signal?.aborted ? "Stopped." : `Model call failed: ${(e as Error).message}` });
     }
@@ -368,21 +383,26 @@ export async function runTurn(session: ChatSession, o: TurnOptions): Promise<voi
     const { calls, errors } = parseToolCalls(reply, o.tools, o.ownTools?.());
     if (!calls.length && !errors.length) {
       if (!visibleText(reply)) {
-        // A reply cut off while thinking is asked once more, for one step only and with low effort, for the rest of the turn.
-        if (truncated && !recovered) {
+        // A reply cut off while thinking, or one that only thought, is asked once more, for one step only and with low
+        // effort, for the rest of the turn.
+        if ((truncated || empty.kind === "thought") && !recovered) {
           recovered = true;
           if (effort !== "off") effort = "low";
-          o.onEvent({ type: "status", message: "The model thought too long without answering. Mack is asking it for just the next step, with low reasoning; nothing to do on your side." });
+          o.onEvent({
+            type: "status",
+            message: truncated ? "The model thought too long without answering. Mack is asking it for just the next step, with low reasoning; nothing to do on your side." : "The model thought but gave no answer. Mack is asking it for just the next step, with low reasoning; nothing to do on your side.",
+          });
           session.messages.push({ role: "user", content: RECOVER, at: Date.now(), source: "reminder" });
           continue;
         }
         // An empty answer gets one nudge; a second one ends the turn and says why.
         if (!truncated && !nudged) {
           nudged = true;
+          o.onEvent({ type: "status", message: `The model's reply was empty: ${empty.why} Mack is asking it again.` });
           session.messages.push({ role: "user", content: NUDGE, at: Date.now(), source: "reminder" });
           continue;
         }
-        const note = truncated ? CUT_OFF : NO_ANSWER;
+        const note = truncated ? CUT_OFF : `${NO_ANSWER}\n\nWhat the provider said: ${empty.why}`;
         session.messages.push({ role: "assistant", content: note, at: Date.now() });
         o.onEvent({ type: "assistant", content: note, tokens: 0 });
       } else if (!acted && !accessNudged && claimsNoAccess(visibleText(reply))) {

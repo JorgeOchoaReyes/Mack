@@ -200,6 +200,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
       ...(thinking ? { reasoning: thinking } : {}),
       usage: json.usage && { promptTokens: json.usage.prompt_tokens ?? 0, completionTokens: json.usage.completion_tokens ?? 0 },
       ...(json.choices?.[0]?.finish_reason === "length" ? { truncated: true } : {}),
+      ...(json.choices?.[0]?.finish_reason ? { finishReason: json.choices[0].finish_reason } : {}),
       ...(json.model ? { servedModel: json.model } : {}),
       ...(thinkingTokens(json.usage) !== undefined ? { reasoningTokens: thinkingTokens(json.usage) } : {}),
     };
@@ -213,6 +214,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
     let content = "";
     let usage: ChatResponse["usage"];
     let truncated = false;
+    let finishReason = "";
     let reasoning = "";
     let servedModel = "";
     let reasoningTokens: number | undefined;
@@ -251,6 +253,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
         markStreamed();
       }
       if (j.choices?.[0]?.finish_reason === "length") truncated = true;
+      if (j.choices?.[0]?.finish_reason) finishReason = j.choices[0].finish_reason;
       if (j.model) servedModel = j.model;
       if (j.usage) {
         usage = { promptTokens: j.usage.prompt_tokens ?? 0, completionTokens: j.usage.completion_tokens ?? 0 };
@@ -269,7 +272,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
     }
     handle(buffer);
     content += callsAsText(calls.filter(Boolean));
-    return { content, usage, ...(truncated ? { truncated } : {}), ...(reasoning ? { reasoning } : {}), ...(servedModel ? { servedModel } : {}), ...(reasoningTokens !== undefined ? { reasoningTokens } : {}) };
+    return { content, usage, ...(truncated ? { truncated } : {}), ...(finishReason ? { finishReason } : {}), ...(reasoning ? { reasoning } : {}), ...(servedModel ? { servedModel } : {}), ...(reasoningTokens !== undefined ? { reasoningTokens } : {}) };
   }
 
   /** Prices the catalogue publishes, USD per million tokens (OpenRouter and LiteLLM give them per token, Cheaper Inference per million); empty when it gives none. */

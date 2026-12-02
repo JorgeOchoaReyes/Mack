@@ -2,7 +2,7 @@ import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
-import { citations, CUT_OFF, NO_ANSWER, NUDGE, RECOVER, runSubAgent, runTurn, toModelMessages, type ChatSession, type StoredMessage } from "../core/chat/agent";
+import { citations, CUT_OFF, emptyReply, NO_ANSWER, NUDGE, RECOVER, runSubAgent, runTurn, toModelMessages, type ChatSession, type StoredMessage } from "../core/chat/agent";
 import { execute, type ExecutorContext, type SessionHooks } from "../core/chat/executor";
 import { JobManager, runCommand } from "../core/chat/shell";
 import { frontMatter, listSkills } from "../core/chat/skills";
@@ -81,7 +81,7 @@ describe("provider: streaming, reasoning, images, retries", () => {
     const sse = ['data: {"choices":[{"delta":{"content":""},"finish_reason":"length"}]}', "data: [DONE]", ""].join("\n\n");
     vi.stubGlobal("fetch", async () => new Response(sse, { headers: { "content-type": "text/event-stream" } }));
     const p = new OpenAICompatibleProvider("X", "https://x.test/v1", "k");
-    expect(await p.chat({ model: "m", messages: [], onDelta: () => {} })).toEqual({ content: "", usage: undefined, truncated: true });
+    expect(await p.chat({ model: "m", messages: [], onDelta: () => {} })).toEqual({ content: "", usage: undefined, truncated: true, finishReason: "length" });
   });
 
   it("does not retry a refusal", async () => {
@@ -143,7 +143,35 @@ describe("agent turn", () => {
     const s = session([{ role: "user", content: "look", at: 0 }]);
     await runTurn(s, { provider, model: "m", projectName: "P", memory: "", execute: (c) => execute(c, { root, policy: {}, ask: async () => false }), onEvent: () => {} });
     expect(provider.requests.length).toBe(3);
-    expect(s.messages.at(-1)).toMatchObject({ role: "assistant", content: NO_ANSWER });
+    // The note says what happened, from what the provider said.
+    expect(s.messages.at(-1)?.role).toBe("assistant");
+    const last = s.messages.at(-1) as { content: string };
+    expect(last.content).toContain(NO_ANSWER);
+    expect(last.content).toContain("What the provider said: the provider returned an empty reply.");
+  });
+
+  it("asks again for one step, with low reasoning, when the model only thought; and says why while it does", async () => {
+    const requests: ChatRequest[] = [];
+    const replies = [{ content: "", reasoning: "Let me plan the whole proof…", finishReason: "stop", usage: { promptTokens: 10, completionTokens: 9000 }, reasoningTokens: 9000 }, { content: "Here is the next step." }];
+    const provider: ModelProvider = { name: "fake", listModels: async () => [], chat: async (r) => (requests.push(r), replies[Math.min(requests.length - 1, 1)]) };
+    const statuses: string[] = [];
+    const s = session([{ role: "user", content: "go on", at: 0 }]);
+    await runTurn(s, { provider, model: "m", projectName: "P", memory: "", execute: (c) => execute(c, { root, policy: {}, ask: async () => false }), onEvent: (e) => e.type === "status" && statuses.push(e.message) });
+    expect(requests.length).toBe(2);
+    expect(requests[1].messages.at(-1)?.content).toContain(RECOVER);
+    expect(requests[1].reasoningEffort).toBe("low");
+    expect(statuses.join(" ")).toMatch(/thought but gave no answer/);
+    expect(s.messages.at(-1)).toMatchObject({ role: "assistant", content: "Here is the next step." });
+  });
+
+  it("names what an empty reply was", () => {
+    expect(emptyReply({ finishReason: "content_filter" }).kind).toBe("blocked");
+    expect(emptyReply({ finishReason: "SAFETY", usage: { completionTokens: 0 } }).why).toMatch(/safety filter/);
+    expect(emptyReply({ reasoning: "hmm", finishReason: "stop", usage: { completionTokens: 1200 }, reasoningTokens: 1200 })).toEqual({
+      kind: "thought",
+      why: 'the model thought but wrote no answer or tool call (finish reason "stop"; 1,200 output tokens, 1,200 of them thinking).',
+    });
+    expect(emptyReply({}).kind).toBe("nothing");
   });
 
   it("takes send-now messages between steps", async () => {
