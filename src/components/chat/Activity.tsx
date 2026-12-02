@@ -116,10 +116,13 @@ function Call({ r }: { r: ToolOutcome }) {
   );
 }
 
-/** The project .lean files these calls wrote, each once, in the order written. */
-function leanWritten(results: ToolOutcome[]): string[] {
+/**
+ * The project .lean files these calls wrote, each once, in the order written. Scratch in `.mack/` (candidate proofs,
+ * probes) is left out: the Prove screen does not list it, and it would show as a second chip with the same name.
+ */
+export function leanWritten(results: ToolOutcome[]): string[] {
   const paths = results.filter((r) => r.ok && r.name === "write_file" && typeof r.args.path === "string" && r.args.path.endsWith(".lean")).map((r) => (r.args.path as string).replace(/\\/g, "/").replace(/^\.\//, ""));
-  return [...new Set(paths)];
+  return [...new Set(paths)].filter((p) => !p.startsWith(".mack/"));
 }
 
 type ActivityProps = { results: ToolOutcome[]; running?: boolean; onOpenInProve?: (path: string) => void };
