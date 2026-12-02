@@ -217,14 +217,14 @@ export function App() {
     { id: "benchmark", label: "Benchmark", hint: "Measure the solve rate of your settings on competition problems in Lean", icon: Gauge },
     { id: "settings", label: "Settings", hint: "Setup (Lean, API keys, models), how runs behave, spending limits and harness updates", icon: SettingsIcon, badge: (health !== null && !allReady) || showBanner },
     { id: "guide", label: "Guide", hint: "How Mack works", icon: BookOpen },
-    { id: "feedback", label: "Feedback", hint: "Report a bug or suggest an idea", icon: Lightbulb },
   ];
-  // Setup and Harness updates are tabs of Settings.
-  const inSettings = page === "settings" || page === "setup" || page === "upstream";
+  // Setup, Harness updates and Feedback are tabs of Settings.
+  const inSettings = page === "settings" || page === "setup" || page === "upstream" || page === "feedback";
   const settingsTabs: { id: Page; label: string; icon: typeof FlaskConical; badge?: boolean }[] = [
     { id: "settings", label: "General", icon: SettingsIcon },
     { id: "setup", label: "Setup", icon: Wrench, badge: health !== null && !allReady },
     { id: "upstream", label: "Harness updates", icon: GitCompare, badge: showBanner },
+    { id: "feedback", label: "Feedback", icon: Lightbulb },
   ];
   const navButton = (n: NavItem) => (
     <button key={n.id} className={`nav-item ${page === n.id || (n.id === "settings" && inSettings) ? "active" : ""}`} title={navCollapsed ? `${n.label}: ${n.hint}` : n.hint} onClick={() => setPage(n.id)}>
@@ -238,6 +238,7 @@ export function App() {
     ...[...work, ...more].map((n) => ({ id: `go-${n.id}`, label: n.label, hint: n.hint, icon: n.icon, run: () => setPage(n.id) })),
     { id: "go-setup", label: "Setup", hint: "Lean, API keys and models (Settings → Setup)", icon: Wrench, run: () => setPage("setup") },
     { id: "go-upstream", label: "Harness updates", hint: "Changes in Open Math Harness, the methods Mack follows (Settings → Harness updates)", icon: GitCompare, run: () => setPage("upstream") },
+    { id: "go-feedback", label: "Feedback", hint: "Report a bug or suggest an idea (Settings → Feedback)", icon: Lightbulb, run: () => setPage("feedback") },
     { id: "new-chat", label: "Ask the assistant", hint: "Go to Chat and type a question about the problem", icon: MessagesSquare, run: () => setPage("chat") },
     { id: "sidebar", label: navCollapsed ? "Expand the sidebar" : "Collapse the sidebar", hint: "Ctrl+B", icon: navCollapsed ? PanelLeftOpen : PanelLeftClose, run: () => setNavCollapsed(!navCollapsed) },
   ];
@@ -410,7 +411,6 @@ export function App() {
             />
           </div>
           {!welcome && page === "runs" && <RunsPage projectId={projectId} projectName={project?.name ?? ""} onGo={setPage} />}
-          {page === "feedback" && <FeedbackPage />}
           {!welcome && page === "history" && (
             <HistoryPage
               onGo={setPage}
@@ -452,6 +452,7 @@ export function App() {
           {page === "setup" && <SetupPage health={health} settings={settings} onChanged={refreshHealth} saveSettings={saveSettings} />}
           {page === "upstream" && <UpstreamPage settings={settings} saveSettings={saveSettings} upstream={upstream} recheckUpstream={recheckUpstream} />}
           {page === "settings" && <SettingsPage settings={settings} saveSettings={saveSettings} />}
+          {page === "feedback" && <FeedbackPage />}
           {page === "problems" && <ProblemsPage onStarted={(p, msg) => void projectCreated(p, msg)} />}
           {page === "benchmark" && <BenchmarkPage settings={settings} onGo={setPage} />}
           {page === "guide" && <GuidePage onGo={setPage} />}

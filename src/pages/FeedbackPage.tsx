@@ -28,7 +28,6 @@ export function FeedbackPage() {
   return (
     <div className="page">
       <div className="page-head">
-        <h1>Feedback</h1>
         <p className="muted">
           Report a problem or suggest an idea. Mack opens GitHub's issue form with your text filled in; you review it and submit it from your own account.
           Nothing is sent from here, and no key, file or chat goes with it.
