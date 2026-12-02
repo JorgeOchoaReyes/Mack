@@ -536,6 +536,9 @@ body:has(.resizer.dragging) { cursor: col-resize; user-select: none; }
 
 .chat-scroll { padding: 26px clamp(16px, 4vw, 48px) 18px; gap: 18px; align-items: stretch; scroll-behavior: smooth; }
 .chat-scroll > * { width: 100%; max-width: 820px; margin-left: auto; margin-right: auto; }
+/* Messages keep their own height: in a long chat, the flex column would otherwise squeeze a box that clips its
+   overflow (a step list, a tool card) down to a sliver, cutting off what is in it. */
+.chat-scroll > * { flex-shrink: 0; }
 
 .msg { display: flex; gap: 12px; align-items: flex-start; }
 .msg.user { justify-content: flex-end; }
