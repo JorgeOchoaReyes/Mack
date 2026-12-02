@@ -363,27 +363,36 @@ export function ProvePage({ problem, setProblem, project, files, openRequest, on
         <section className="pane run-pane">
           <div className="pane-head">
             <span>Run</span>
-            {usableProviders.length > 0 && (
-              <span className="model-chip" title={health?.model}>
-                <Cpu size={13} />
-                <select
-                  className="model-select"
-                  value={settings.provider}
-                  disabled={running}
-                  onChange={async (e) => {
-                    await saveSettings({ provider: e.target.value as Settings["provider"] });
-                    onHealthChange();
-                  }}
-                >
-                  {!usableProviders.some((p) => p.id === settings.provider) && <option value={settings.provider}>{providerInfo(settings.provider).label}: not set up</option>}
-                  {usableProviders.map((p) => (
-                    <option key={p.id} value={p.id}>
-                      {providerInfo(p.id).label} · {p.model.split("/").pop()}
-                    </option>
-                  ))}
-                </select>
-              </span>
-            )}
+            <span className="run-models">
+              {usableProviders.length > 0 && (
+                <span className="model-chip" title={`Main model: ${health?.model ?? ""}. It plans, repairs and writes the statement.`}>
+                  <Cpu size={13} />
+                  <span className="model-role">Main</span>
+                  <select
+                    className="model-select"
+                    value={settings.provider}
+                    disabled={running}
+                    onChange={async (e) => {
+                      await saveSettings({ provider: e.target.value as Settings["provider"] });
+                      onHealthChange();
+                    }}
+                  >
+                    {!usableProviders.some((p) => p.id === settings.provider) && <option value={settings.provider}>{providerInfo(settings.provider).label}: not set up</option>}
+                    {usableProviders.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {providerInfo(p.id).label} · {p.model.split("/").pop()}
+                      </option>
+                    ))}
+                  </select>
+                </span>
+              )}
+              {settings.proverModel.trim() && (
+                <span className="model-chip prover-chip" title="Proof attempts use the prover model (Setup → Prover); the main model plans, repairs and writes the statement.">
+                  <FlaskConical size={13} />
+                  Prover · {settings.proverModel.split(",").map((m) => m.trim().split("/").pop()).filter(Boolean).join(", ")}
+                </span>
+              )}
+            </span>
           </div>
           <div className="run-scroll">
             {!ready && <SetupNudge health={health} onGoSetup={onGoSetup} />}
