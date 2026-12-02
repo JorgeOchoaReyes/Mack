@@ -114,10 +114,16 @@ export function harnessReport(output: string, marker: string, thm: string): { ax
   }
   if (normalized.split(marker).length - 1 !== 1) return undefined;
   const report = normalized.slice(start + line.length);
-  const nl = report.indexOf("\n");
-  if (nl === -1) return undefined;
-  const axiomLine = report.slice(0, nl);
-  const rest = report.slice(nl + 1);
+  const lines = report.split("\n");
+  if (lines.length < 2) return undefined;
+  // Lean wraps a long `#print axioms` line (a long, namespaced name) after its commas: the report's axiom list runs
+  // to the line that closes it, and is read as one line.
+  let axiomLine = lines[0];
+  let k = 1;
+  if (axiomLine.includes("depends on axioms: [")) {
+    while (!axiomLine.trimEnd().endsWith("]") && k < lines.length && /^\s/.test(lines[k])) axiomLine = `${axiomLine.trimEnd()} ${lines[k++].trim()}`;
+  }
+  const rest = lines.slice(k).join("\n");
   // `'thm' depends on …`, the name qualified by its namespaces if it has any.
   const quoted = axiomLine.startsWith("'") ? afterName(axiomLine.slice(1), thm, /^' /) : undefined;
   const tail = quoted?.startsWith("' ") ? quoted.slice(2) : undefined;

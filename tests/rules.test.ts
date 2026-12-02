@@ -68,6 +68,15 @@ describe("verify protocol (ported from upstream verify.rs)", () => {
     expect(harnessReport(out + "m1\n", "m1", "demo")).toBeUndefined();
   });
 
+  it("reads an axiom list Lean wrapped over several lines", () => {
+    const out = "m1\n'Arxiv.«0805.3777».demo' depends on axioms: [propext,\n sorryAx,\n Classical.choice,\n Quot.sound]\n@Arxiv.«0805.3777».demo : ∀ {R : Nat}\n  (hR : R = R), True\n";
+    const r = harnessReport(out, "m1", "demo");
+    expect(r?.axiomLine).toBe("'Arxiv.«0805.3777».demo' depends on axioms: [propext, sorryAx, Classical.choice, Quot.sound]");
+    expect(r?.type).toMatch(/^@Arxiv\.«0805\.3777»\.demo : ∀ \{R : Nat\}/);
+    // An unclosed list that never closes is not a report.
+    expect(harnessReport("m1\n'demo' depends on axioms: [propext,\ndemo : True\n", "m1", "demo")).toBeUndefined();
+  });
+
   it("reads the report of a theorem stated inside a namespace, and only of that theorem", () => {
     const out = "m1\n'Arxiv.«2001.02665».demo' depends on axioms: [propext, sorryAx]\nArxiv.«2001.02665».demo : @Filter.Eventually.{0} Nat\n  (fun n => n = n)\n";
     expect(harnessReport(out, "m1", "demo")?.axiomLine).toBe("'Arxiv.«2001.02665».demo' depends on axioms: [propext, sorryAx]");
