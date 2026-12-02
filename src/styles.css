@@ -1288,6 +1288,12 @@ button.plan-proved-head .chev { color: var(--muted); transition: transform 0.12s
 .open-from-pr label { display: flex; gap: 5px; align-items: center; }
 .open-from-pr .row { display: flex; }
 .open-from-pr input { flex: 1; min-width: 0; }
+/* Estimated difficulty: outlined, so it reads apart from the kind. */
+.problem-card .pill-starter, .problem-card .pill-moderate, .problem-card .pill-hard, .problem-card .pill-research { background: transparent; }
+.problem-card .pill-starter { color: var(--ok); border-color: var(--ok); }
+.problem-card .pill-moderate { color: var(--muted); border-color: var(--border-strong); }
+.problem-card .pill-hard { color: var(--warn); border-color: var(--warn); }
+.problem-card .pill-research { color: var(--bad); border-color: var(--bad); }
 
 /* A chat note's full text, on request (ChatPage NoteText). */
 .note-full { white-space: pre-wrap; }

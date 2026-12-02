@@ -5,6 +5,8 @@ on:
     paths-ignore: ["community/proofs/**", "benchmarks/runs/**"]
   pull_request:
     paths-ignore: ["community/proofs/**", "benchmarks/runs/**"]
+  # Started by the problem catalogue workflow on the commit it pushes (its push starts nothing by itself).
+  workflow_dispatch:
 jobs:
   test:
     runs-on: windows-latest
