@@ -39,7 +39,7 @@ void (async () => {
       for (let e = queue.shift(); e; e = queue.shift()) {
         const file = files.get(e.file)!;
         const p = file.problems.find((x) => x.id === e.id);
-        const r = p ? await pristineType(goalOf(file, p.statement), run) : { ok: false as const, reason: "missing from its file" };
+        const r = p ? await pristineType(goalOf(file, p), run) : { ok: false as const, reason: "missing from its file" };
         if (!r.ok) {
           // Lean's first error with the lines that explain it ("Function expected at\n  Foo\nterm has type …").
           const lines = r.reason.split("\n");

@@ -33,6 +33,9 @@ export function ProblemsPage({ onStarted }: Props) {
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<ProblemKind | "all">("all");
   const [collection, setCollection] = useState("all");
+  // Points: the least a problem must be worth (0 for any), and the order of the list.
+  const [minPoints, setMinPoints] = useState(0);
+  const [order, setOrder] = useState<"catalogue" | "most" | "fewest">("catalogue");
   // Unsolved problems only: open problems (nobody has solved them), less any someone has since solved with Mack.
   const [unsolved, setUnsolved] = useState(false);
   const [shown, setShown] = useState(PAGE);
@@ -56,7 +59,8 @@ export function ProblemsPage({ onStarted }: Props) {
   const collections = useMemo(() => [...new Set((index?.problems ?? []).map((p) => p.collection))].sort(), [index]);
   const matches = useMemo(() => {
     const words = query.toLowerCase().split(/\s+/).filter(Boolean);
-    return (index?.problems ?? []).filter((p) => {
+    const found = (index?.problems ?? []).filter((p) => {
+      if (p.points < minPoints) return false;
       if (kind !== "all" && p.kind !== kind) return false;
       if (collection !== "all" && p.collection !== collection) return false;
       if (unsolved && (p.kind !== "open" || status[p.id]?.solvedBy)) return false;
@@ -64,8 +68,11 @@ export function ProblemsPage({ onStarted }: Props) {
       const hay = `${p.title} ${p.decl} ${p.excerpt} ${p.collection}`.toLowerCase();
       return words.every((w) => hay.includes(w));
     });
-  }, [index, query, kind, collection, unsolved, status]);
-  useEffect(() => setShown(PAGE), [query, kind, collection, unsolved]);
+    // A stable sort: problems worth the same keep the catalogue's order.
+    return order === "most" ? found.sort((a, b) => b.points - a.points) : order === "fewest" ? found.sort((a, b) => a.points - b.points) : found;
+  }, [index, query, kind, collection, unsolved, status, minPoints, order]);
+  useEffect(() => setShown(PAGE), [query, kind, collection, unsolved, minPoints, order]);
+  const pointValues = useMemo(() => [...new Set((index?.problems ?? []).map((p) => p.points))].sort((a, b) => b - a), [index]);
 
   const start = async (p: CatalogEntry) => {
     setStarting(p.id);
@@ -118,6 +125,19 @@ export function ProblemsPage({ onStarted }: Props) {
               {c}
             </option>
           ))}
+        </select>
+        <select className="input" value={minPoints} onChange={(e) => setMinPoints(Number(e.target.value))} aria-label="Points">
+          <option value={0}>Any points</option>
+          {pointValues.map((v) => (
+            <option key={v} value={v}>
+              {v}+ points
+            </option>
+          ))}
+        </select>
+        <select className="input" value={order} onChange={(e) => setOrder(e.target.value as typeof order)} aria-label="Order">
+          <option value="catalogue">Catalogue order</option>
+          <option value="most">Most points first</option>
+          <option value="fewest">Fewest points first</option>
         </select>
         <label className="row gap-sm small">
           <input type="checkbox" checked={unsolved} onChange={(e) => setUnsolved(e.target.checked)} /> Unsolved problems only

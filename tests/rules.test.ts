@@ -68,6 +68,27 @@ describe("verify protocol (ported from upstream verify.rs)", () => {
     expect(harnessReport(out + "m1\n", "m1", "demo")).toBeUndefined();
   });
 
+  it("reads an axiom list Lean wrapped over several lines", () => {
+    const out = "m1\n'Arxiv.«0805.3777».demo' depends on axioms: [propext,\n sorryAx,\n Classical.choice,\n Quot.sound]\n@Arxiv.«0805.3777».demo : ∀ {R : Nat}\n  (hR : R = R), True\n";
+    const r = harnessReport(out, "m1", "demo");
+    expect(r?.axiomLine).toBe("'Arxiv.«0805.3777».demo' depends on axioms: [propext, sorryAx, Classical.choice, Quot.sound]");
+    expect(r?.type).toMatch(/^@Arxiv\.«0805\.3777»\.demo : ∀ \{R : Nat\}/);
+    // An unclosed list that never closes is not a report.
+    expect(harnessReport("m1\n'demo' depends on axioms: [propext,\ndemo : True\n", "m1", "demo")).toBeUndefined();
+  });
+
+  it("reads the report of a theorem stated inside a namespace, and only of that theorem", () => {
+    const out = "m1\n'Arxiv.«2001.02665».demo' depends on axioms: [propext, sorryAx]\nArxiv.«2001.02665».demo : @Filter.Eventually.{0} Nat\n  (fun n => n = n)\n";
+    expect(harnessReport(out, "m1", "demo")?.axiomLine).toBe("'Arxiv.«2001.02665».demo' depends on axioms: [propext, sorryAx]");
+    expect(harnessReport(out, "m1", "demo")?.type).toMatch(/^Arxiv\.«2001\.02665»\.demo : @Filter/);
+    // A dotted theorem name, as formal-conjectures' variants have.
+    expect(harnessReport("m1\n'Erdos1.erdos_1.variants.weak' does not depend on any axioms\n@Erdos1.erdos_1.variants.weak : True\n", "m1", "erdos_1.variants.weak")).toBeDefined();
+    // Another theorem whose name merely ends the same way, or extends it, is not this one.
+    expect(harnessReport("m1\n'A.demo2' does not depend on any axioms\nA.demo2 : True\n", "m1", "demo")).toBeUndefined();
+    expect(harnessReport("m1\n'A.xdemo' does not depend on any axioms\nA.xdemo : True\n", "m1", "demo")).toBeUndefined();
+    expect(harnessReport("m1\n'A.demo' does not depend on any axioms\nB.other : True\n", "m1", "demo")).toBeUndefined();
+  });
+
   /** A fake Lean that prints the harness report for whatever marker the probe carries. */
   const fakeLean =
     (type: string, axioms = "does not depend on any axioms"): LeanRun =>

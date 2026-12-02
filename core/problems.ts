@@ -46,11 +46,17 @@ export type CatalogEntry = {
  * theorems left out), shared by all its problems; a problem's Goal.lean is `import Mathlib`, the context and its
  * statement (goalOf).
  */
-export type CatalogFile = { path: string; context: string; problems: { id: string; decl: string; statement: string }[] };
+export type CatalogFile = {
+  path: string;
+  context: string;
+  /** `at`: where the statement stands in the file, as an offset into `context`: what comes before it is what it can use. */
+  problems: { id: string; decl: string; statement: string; at?: number }[];
+};
 
 /** A catalogue problem's Goal.lean: everything it needs, and the statement proved by `sorry`. */
-export const goalOf = (file: Pick<CatalogFile, "context">, statement: string): string =>
-  `import Mathlib\n\n${[file.context.trim(), statement.trim()].filter(Boolean).join("\n\n")}\n`.replace(/\n{3,}/g, "\n\n");
+export const goalOf = (file: Pick<CatalogFile, "context">, problem: { statement: string; at?: number }): string =>
+  // The statement goes where it stands in the file, inside the namespaces and sections open there.
+  `import Mathlib\n\n${[file.context.slice(0, problem.at ?? file.context.length).trim(), problem.statement.trim()].filter(Boolean).join("\n\n")}\n`.replace(/\n{3,}/g, "\n\n");
 
 export type CatalogIndex = { source: { repo: string; ref: string; importedAt: string }; checked: boolean; count: number; problems: CatalogEntry[] };
 
@@ -136,7 +142,8 @@ export function topLevelUnits(text: string): Unit[] {
     }
     if (startsBlock) {
       // A prefix (doc comment, attributes, `set_option … in`) belongs with the declaration after it.
-      pendingPrefix = /^(\/--|@\[)/.test(l) || /^set_option\b.*\bin\s*$/.test(l);
+      // (`@[expose] public section` is a command of its own, not an attribute waiting for a declaration.)
+      pendingPrefix = (/^(\/--|@\[)/.test(l) && !/^@\[[^\]]*\]\s*public section\s*$/.test(l)) || /^(set_option|open)\b.*\bin\s*$/.test(l);
     }
     cur.push(l);
     // Whether this line began inside a comment: its text is the comment's, never the start of a declaration.
@@ -208,8 +215,9 @@ export function stripPrefix(t: string): { doc: string; attrs: string; options: s
       }
       attrs += rest.slice(2, k).trim();
       rest = rest.slice(k + 1).trimStart();
-    } else if (/^set_option\s+\S+\s+\S+\s+in\b/.test(rest)) {
-      const m = /^set_option\s+\S+\s+\S+\s+in\b/.exec(rest)!;
+    } else if (/^(set_option\s+\S+\s+\S+|open\s+[^\n]*?)\s+in\b/.test(rest)) {
+      // `set_option … in` and `open … in` modify the declaration after them.
+      const m = /^(set_option\s+\S+\s+\S+|open\s+[^\n]*?)\s+in\b/.exec(rest)!;
       options.push(m[0]);
       rest = rest.slice(m[0].length).trimStart();
     } else break;
@@ -270,7 +278,7 @@ const declName = (body: string): string | undefined => /^(?:(?:private|protected
 const SORRY_PROOF = /:=\s*(?:by\s+)?sorry\s*$/;
 
 /** A file's header lines (module system, imports, sections Mack's plain Mathlib file does not need) are dropped. */
-const DROP_LINE = /^(module\s*$|public import\b|import\b|@\[expose\]\s*public section\s*$|public section\s*$|end\s*$)/;
+const DROP_LINE = /^(module\s*$|public import\b|import\b|@\[expose\]\s*public section\s*$|public section\s*$)/;
 
 /** A doc comment's first sentences, as plain text. */
 export function excerptOf(doc: string, max = 280): string {
@@ -289,11 +297,11 @@ const LICENSE_HEADER = /^\/-\s*\nCopyright[\s\S]*?-\/\s*\n/;
  * theorems left out), which every problem's Goal.lean starts with (goalOf). Statements that
  * need formal-conjectures' own `answer(…)` notation are left out.
  */
-export function parseConjectureFile(text: string, path: string): { context: string; problems: { statement: string; decl: string; kind: ProblemKind; doc: string; ams: number[]; line: number }[] } {
+export function parseConjectureFile(text: string, path: string): { context: string; problems: { statement: string; decl: string; kind: ProblemKind; doc: string; ams: number[]; line: number; at: number }[] } {
   const body = text.replace(LICENSE_HEADER, "");
   const units = topLevelUnits(body);
   const headerLines = (body.slice(0, body.indexOf(units[0]?.text ?? "")).match(/\n/g) ?? []).length;
-  const out: ReturnType<typeof parseConjectureFile>["problems"] = [];
+  const out: (Omit<ReturnType<typeof parseConjectureFile>["problems"][number], "at"> & { units: number })[] = [];
   const context: string[] = [];
   const namespaces: string[] = [];
   const unknown: string[] = [];
@@ -322,7 +330,7 @@ export function parseConjectureFile(text: string, path: string): { context: stri
       const statement = [...options, p.doc ? `/-\n${p.doc}\n-/` : "", decl.replace(SORRY_PROOF, ":= by\n  sorry")].filter(Boolean).join("\n");
       const full = namespaces.length && !name.startsWith("_root_.") ? `${namespaces.join(".")}.${name}` : name.replace(/^_root_\./, "");
       const ams = ((attrs.find((a) => /^AMS\b/.test(a)) ?? "").match(/\d+/g) ?? []).map(Number);
-      out.push({ statement, decl: full, kind, doc: p.doc, ams, line: headerLines + u.line });
+      out.push({ statement, decl: full, kind, doc: p.doc, ams, line: headerLines + u.line, units: context.length });
       continue;
     }
     if (u.keyword === "example") continue;
@@ -345,14 +353,21 @@ export function parseConjectureFile(text: string, path: string): { context: stri
   }
   // Problems naming a definition that was left out (it is defined later in the file, or by `sorry`) go too.
   const uses = (stmt: string) => unknown.some((n) => new RegExp(`(^|[^A-Za-z0-9_'.])(?:[A-Za-z0-9_'.]+\\.)?${n.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}(?![A-Za-z0-9_'])`).test(stmt.replace(/\/--[\s\S]*?-\//g, "")));
-  return { context: context.join("\n\n").replace(/\n{3,}/g, "\n\n").trim(), problems: out.filter((p) => !uses(p.statement)) };
+  // Each unit's blank runs collapsed, so a problem's place in the joined context is exact.
+  const parts = context.map((c) => c.replace(/\n{3,}/g, "\n\n").trim());
+  const offsets = [0];
+  for (const part of parts) offsets.push(offsets[offsets.length - 1] + part.length + 2);
+  return {
+    context: parts.join("\n\n"),
+    problems: out.filter((p) => !uses(p.statement)).map(({ units, ...p }) => ({ ...p, at: Math.max(0, offsets[units] - 2) })),
+  };
 }
 
 /** A title for a problem: its collection and number for an Erdős problem, else its theorem name in words. */
 export function titleOf(decl: string, path: string): string {
   const erdos = /^Erdos(\d+)\.erdos_\d+(.*)$/.exec(decl);
   if (erdos) return `Erdős problem ${erdos[1]}${erdos[2] ? ` (${erdos[2].replace(/^\.?variants\.?/, "variant ").replace(/[._]/g, " ").trim()})` : ""}`;
-  const last = decl.split(".").filter((x) => !/^(variants|Variants)$/.test(x));
+  const last = decl.replace(/«[^»]*»/g, "").split(".").filter(Boolean).filter((x) => !/^(variants|Variants)$/.test(x));
   const words = last
     .slice(-2)
     .join(" ")

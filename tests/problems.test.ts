@@ -26,9 +26,9 @@ public import FormalConjecturesUtil
 
 @[expose] public section
 
-open Filter
-
 namespace Erdos7
+
+open Filter
 
 /-- A set is nice if it is nonempty. -/
 def Nice (A : Set ℕ) : Prop := A.Nonempty
@@ -54,6 +54,7 @@ set_option linter.style.foo false in
 theorem erdos_7.variants.done : True := by
   sorry
 
+open Finset in
 /-- A textbook fact. -/
 @[category textbook, AMS 5]
 lemma erdos_7.variants.easy (n : ℕ) : n ≤ n + 1 := by
@@ -77,6 +78,7 @@ describe("importing formal-conjectures", () => {
   const r = parseConjectureFile(FILE, "FormalConjectures/ErdosProblems/7.lean");
 
   it("keeps statements proved only by sorry in a research or textbook category, without formal-conjectures' attributes", () => {
+    // The namespace after `@[expose] public section` is seen, so names are full.
     expect(r.problems.map((p) => [p.decl, p.kind])).toEqual([
       ["Erdos7.erdos_7", "open"],
       ["Erdos7.erdos_7.variants.easy", "exercise"],
@@ -90,13 +92,18 @@ describe("importing formal-conjectures", () => {
     expect(r.problems[0].statement).not.toMatch(/category|AMS/);
     // A lemma is stated as a theorem, so Mack's verifier finds it.
     expect(r.problems[1].statement).toMatch(/^theorem erdos_7\.variants\.easy/m);
+    // `open … in` goes with its theorem, as a plain `open` before it (a frozen file's preamble may not end in `in`).
+    expect(r.problems[1].statement).toMatch(/^open Finset\n/);
     expect(r.problems[0].line).toBeGreaterThan(20);
   });
 
   it("makes goals Mack's strict verifier accepts as frozen files", () => {
     for (const p of r.problems) {
-      const goal = goalOf(r, p.statement);
+      const goal = goalOf(r, p);
       expect(goal.startsWith("import Mathlib\n")).toBe(true);
+      // The statement stands where it does in the file: inside its namespace, which is not closed before it.
+      expect(goal).toContain("namespace Erdos7");
+      expect(goal).not.toContain("end Erdos7");
       expect(frozenObjection(goal)).toBeUndefined();
       // The verifier inserts its own command right before the theorem: nothing may attach to it from above.
       const before = checkedSource(goal, goal).checked.split(SEPARATOR)[0].trimEnd();
@@ -109,6 +116,8 @@ describe("importing formal-conjectures", () => {
     expect(catalogFileName("FormalConjectures/ErdosProblems/7.lean")).toBe("erdosproblems-7");
     expect(titleOf("Erdos7.erdos_7", "x")).toBe("Erdős problem 7");
     expect(titleOf("Erdos7.erdos_7.variants.easy", "x")).toBe("Erdős problem 7 (variant easy)");
+    // A «quoted» namespace with dots in it is not split into words.
+    expect(titleOf("Arxiv.«2607.05739».x_succ", "x")).toBe("Arxiv x succ");
     expect(splitAttrs('category research open, AMS 5 11, formal_proof using lean4 at "a,b"')).toEqual(["category research open", "AMS 5 11", 'formal_proof using lean4 at "a,b"']);
     expect(kindOfCategory(["category test"])).toBeUndefined();
   });
@@ -131,8 +140,8 @@ describe("the committed catalogue", () => {
       const f = files.get(e.file);
       const p = f.problems.find((x: { id: string }) => x.id === e.id);
       expect(p, e.id).toBeTruthy();
-      expect(frozenObjection(goalOf(f, p.statement)), e.id).toBeUndefined();
-      const before = checkedSource(goalOf(f, p.statement), goalOf(f, p.statement)).checked.split(SEPARATOR)[0].trimEnd();
+      expect(frozenObjection(goalOf(f, p)), e.id).toBeUndefined();
+      const before = checkedSource(goalOf(f, p), goalOf(f, p)).checked.split(SEPARATOR)[0].trimEnd();
       expect(before, e.id).not.toMatch(/(\/--[\s\S]*?-\/|@\[[^\]]*\])$/);
     }
     // Every one of the ~3,000 goals: several seconds on CI's machines.
