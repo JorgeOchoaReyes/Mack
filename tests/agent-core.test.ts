@@ -64,6 +64,17 @@ describe("provider: streaming, reasoning, images, retries", () => {
     ]);
   });
 
+  it("streams the model's thinking apart from its answer", async () => {
+    const sse = ['data: {"choices":[{"delta":{"reasoning_content":"Let me "}}]}', 'data: {"choices":[{"delta":{"reasoning":"think."}}]}', 'data: {"choices":[{"delta":{"content":"Done"}}]}', "data: [DONE]", ""].join("\n\n");
+    vi.stubGlobal("fetch", async () => new Response(sse, { headers: { "content-type": "text/event-stream" } }));
+    const thoughts: string[] = [];
+    const answer: string[] = [];
+    const r = await new OpenAICompatibleProvider("X", "https://x.test/v1", "k").chat({ model: "m", messages: [], onDelta: (t) => answer.push(t), onThinking: (t) => thoughts.push(t) });
+    expect(thoughts).toEqual(["Let me ", "think."]);
+    expect(answer).toEqual(["Done"]);
+    expect(r.reasoning).toBe("Let me think.");
+  });
+
   it("sends reasoning_effort in the OpenAI dialect and retries a 503 once", async () => {
     let calls = 0;
     let body: Record<string, unknown> = {};

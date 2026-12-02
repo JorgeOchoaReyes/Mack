@@ -519,7 +519,7 @@ export function registerChat(d: Deps): ChatControl {
           signal: ctl.signal,
           takeSendNow: () => state.sendNow.splice(0),
           onEvent: (event) => {
-            if (event.type !== "delta") {
+            if (event.type !== "delta" && event.type !== "thinking" && event.type !== "progress") {
               session.updatedAt = Date.now();
               saveSoon(session);
             }

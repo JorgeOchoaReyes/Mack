@@ -64,6 +64,10 @@ export type ChatSession = {
 
 export type ChatEvent =
   | { type: "delta"; text: string }
+  /** A piece of the model's thinking as it streams (only shown live, not stored). */
+  | { type: "thinking"; text: string }
+  /** Something else streamed (a tool call being written), of this many characters: only shown live, not stored. */
+  | { type: "progress"; chars: number }
   | { type: "assistant"; content: string; tokens: number }
   | { type: "tool"; outcome: ToolOutcome }
   | { type: "status"; message: string }
@@ -393,6 +397,8 @@ export async function runTurn(session: ChatSession, o: TurnOptions): Promise<voi
         reasoningEffort: effort,
         signal: o.signal,
         onDelta: (text) => o.onEvent({ type: "delta", text }),
+        onThinking: (text) => o.onEvent({ type: "thinking", text }),
+        onProgress: (chars) => o.onEvent({ type: "progress", chars }),
       });
       reply = r.content;
       tokens = r.usage?.completionTokens ?? 0;

@@ -394,7 +394,7 @@ export class SwarmService {
           maxSteps: s.memberSteps,
           signal: ctl.signal,
           execute: exec,
-          onEvent: () => this.saveTranscript(m, session),
+          onEvent: (e) => e.type !== "thinking" && e.type !== "progress" && this.saveTranscript(m, session),
         });
       } catch {
         // A member's failure is its own: the swarm goes on.
