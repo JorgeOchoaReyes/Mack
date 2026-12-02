@@ -315,6 +315,8 @@ function makeBaseProvider(s: Settings, id: ProviderId): OpenAICompatibleProvider
   return new OpenAICompatibleProvider(info.label, info.baseUrl ?? s[info.endpointSetting ?? "customBaseUrl"], key, {
     extraHeaders: headers,
     reasoning: id === "openrouter" ? "openrouter" : "openai",
+    // Google's endpoint sends Gemini's thinking only when asked: as summaries, so a long think shows as it happens.
+    ...(id === "gemini" ? { thoughts: "gemini" as const } : {}),
     prices: info.prices,
   });
 }

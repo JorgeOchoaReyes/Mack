@@ -75,6 +75,43 @@ describe("provider: streaming, reasoning, images, retries", () => {
     expect(r.reasoning).toBe("Let me think.");
   });
 
+  it("asks Gemini for thought summaries and passes them on as thinking, even with a tag cut between pieces", async () => {
+    const chunk = (c: string) => `data: ${JSON.stringify({ choices: [{ delta: { content: c } }] })}`;
+    const sse = [chunk("<thou"), chunk("ght>Checking the "), chunk("lemma.</th"), chunk("ought>The answer"), chunk(" is 4."), "data: [DONE]", ""].join("\n\n");
+    let body: Record<string, unknown> = {};
+    vi.stubGlobal("fetch", async (_u: string, init: RequestInit) => ((body = JSON.parse(String(init.body))), new Response(sse, { headers: { "content-type": "text/event-stream" } })));
+    const thoughts: string[] = [];
+    const answer: string[] = [];
+    const r = await new OpenAICompatibleProvider("G", "https://g.test/v1", "k", { thoughts: "gemini" }).chat({ model: "m", messages: [], reasoningEffort: "high", onDelta: (t) => answer.push(t), onThinking: (t) => thoughts.push(t) });
+    expect(body.extra_body).toEqual({ google: { thinking_config: { include_thoughts: true } } });
+    expect(thoughts.join("")).toBe("Checking the lemma.");
+    expect(answer.join("")).toBe("The answer is 4.");
+    expect(r.content).toBe("The answer is 4.");
+    expect(r.reasoning).toBe("Checking the lemma.");
+  });
+
+  it("asks again without thought summaries when the provider refuses them", async () => {
+    const bodies: Record<string, unknown>[] = [];
+    vi.stubGlobal("fetch", async (_u: string, init: RequestInit) => {
+      bodies.push(JSON.parse(String(init.body)));
+      return bodies.length === 1
+        ? new Response('{"error":{"message":"Invalid JSON payload received. Unknown name \\"extra_body\\""}}', { status: 400 })
+        : new Response(JSON.stringify({ choices: [{ message: { content: "ok" } }] }), { headers: { "content-type": "application/json" } });
+    });
+    const p = new OpenAICompatibleProvider("G", "https://g.test/v1", "k", { thoughts: "gemini" });
+    expect((await p.chat({ model: "m", messages: [], reasoningEffort: "high" })).content).toBe("ok");
+    expect(bodies[0].extra_body).toBeDefined();
+    expect(bodies[1].extra_body).toBeUndefined();
+  });
+
+  it("other providers are not asked for thought summaries, and keep tag-like text as it is", async () => {
+    let body: Record<string, unknown> = {};
+    vi.stubGlobal("fetch", async (_u: string, init: RequestInit) => ((body = JSON.parse(String(init.body))), new Response(JSON.stringify({ choices: [{ message: { content: "<thought>x</thought>y" } }] }), { headers: { "content-type": "application/json" } })));
+    const r = await new OpenAICompatibleProvider("X", "https://x.test/v1", "k").chat({ model: "m", messages: [], reasoningEffort: "high" });
+    expect(body.extra_body).toBeUndefined();
+    expect(r.content).toBe("<thought>x</thought>y");
+  });
+
   it("sends reasoning_effort in the OpenAI dialect and retries a 503 once", async () => {
     let calls = 0;
     let body: Record<string, unknown> = {};
