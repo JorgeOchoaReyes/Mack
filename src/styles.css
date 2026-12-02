@@ -1338,6 +1338,11 @@ button.plan-proved-head .chev { color: var(--muted); transition: transform 0.12s
 .no-reply b { display: block; margin-bottom: 2px; }
 .no-reply .md, .no-reply p { margin: 0; color: var(--muted); font-size: 13px; line-height: 1.55; }
 
+/* The Prove page's Run header: the main model's picker and, when one is set, the prover that makes the attempts. */
+.model-role { opacity: 0.7; font-weight: 500; }
+.run-models { display: inline-flex; align-items: center; gap: 6px; min-width: 0; justify-content: flex-end; }
+.run-models .model-chip { max-width: none; }
+.prover-chip { color: var(--text); background: var(--surface-2); border: 1px solid var(--border); }
 /* The live line while the chat works, and its thinking popup. */
 .live-wrap { position: relative; }
 .live-line { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; font-size: 13px; color: var(--muted); }
