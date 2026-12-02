@@ -518,6 +518,10 @@ body:has(.resizer.dragging) { cursor: col-resize; user-select: none; }
 
 .spend-chip { font-size: 12px; font-family: var(--mono, ui-monospace, monospace); padding: 1px 8px; border-radius: 99px; border: 1px solid var(--border); color: var(--muted); }
 .spend-chip.warn { color: var(--warn); border-color: var(--warn); }
+button.spend-chip { background: transparent; cursor: pointer; }
+button.spend-chip:hover { color: var(--text); border-color: var(--border-strong); }
+/* The chat's cost by model (ChatPage CostPanel). */
+.cost-line { display: flex; justify-content: space-between; gap: 12px; font-variant-numeric: tabular-nums; }
 .price-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
 .input.price { width: 80px; margin-left: 4px; }
 

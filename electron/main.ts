@@ -163,6 +163,8 @@ export type RunRecord = {
   model: string;
   /** USD the run spent, when the model had a price. */
   spentUsd?: number;
+  /** That spend by model: the main model's and each prover's. */
+  spentByModel?: Record<string, number>;
   /** Absent on runs recorded before providers were selectable: those used Fireworks. */
   provider?: ProviderId;
   /** Absent on runs recorded before the search tree: those were "single". */
@@ -758,7 +760,10 @@ async function runProof(problem: string, mode: RunMode, forward: (ev: RunEvent) 
       if (capped) ev = { ...ev, message: `Stopped: ${capped}.` };
       record.message = ev.message;
     }
-    if (ev.type === "spend") record.spentUsd = ev.usd;
+    if (ev.type === "spend") {
+      record.spentUsd = ev.usd;
+      if (meter.byModel) record.spentByModel = { ...meter.byModel };
+    }
     if (ev.type === "solved" && "proof" in ev && typeof ev.proof === "string") void proofStore().add(problem, ev.proof, `run ${record.id}`).catch(() => undefined);
     forward(ev);
   };

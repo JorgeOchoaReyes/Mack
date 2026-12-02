@@ -38,6 +38,8 @@ export type Meter = {
   limit: number;
   /** Whether some call's tokens were estimated rather than reported. */
   estimated: boolean;
+  /** USD spent per model, by the model id each call named. */
+  byModel?: Record<string, number>;
 };
 
 export class SpendCapReached extends Error {
@@ -91,7 +93,9 @@ export function metered(
             completionTokens: estimateTokens(r.content + (r.reasoning ?? "")),
           };
         }
-        meter.spent += callCost(price, usage.promptTokens, usage.completionTokens);
+        const cost = callCost(price, usage.promptTokens, usage.completionTokens);
+        meter.spent += cost;
+        meter.byModel = { ...meter.byModel, [request.model]: (meter.byModel?.[request.model] ?? 0) + cost };
         hooks.onCharge?.(meter);
       }
       return r;

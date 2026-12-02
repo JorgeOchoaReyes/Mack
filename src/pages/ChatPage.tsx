@@ -1,6 +1,6 @@
 import { UltramathView } from "../components/UltramathView";
 import type { Proved, RunEvent, SwarmRecord } from "../api";
-import { AlarmClock, ArrowDown, Cpu, Cloud, CloudDownload, CloudUpload, Brain, Check, ChevronRight, PanelLeftClose, PanelLeftOpen, Rocket, Users, Download, ExternalLink, GitCompare, GitPullRequest, KeyRound, FolderPlus, ListChecks, MessageSquarePlus, ShieldAlert, ShieldCheck, Terminal, Trash2, Wrench, X } from "lucide-react";
+import { AlarmClock, ArrowDown, CircleDollarSign, Cpu, Cloud, CloudDownload, CloudUpload, Brain, Check, ChevronRight, PanelLeftClose, PanelLeftOpen, Rocket, Users, Download, ExternalLink, GitCompare, GitPullRequest, KeyRound, FolderPlus, ListChecks, MessageSquarePlus, ShieldAlert, ShieldCheck, Terminal, Trash2, Wrench, X } from "lucide-react";
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   api,
@@ -114,7 +114,7 @@ export function ChatPage({ project, hasProjects, onCreateProject, incomingDraft,
   const [error, setError] = useState("");
   const [suggestion, setSuggestion] = useState<string | null>(null);
   const [approvals, setApprovals] = useState<PendingApproval[]>([]);
-  const [panel, setPanel] = useState<"none" | "memory" | "tools" | "review" | "swarms" | "cloud" | "models">("none");
+  const [panel, setPanel] = useState<"none" | "memory" | "tools" | "review" | "swarms" | "cloud" | "models" | "cost">("none");
   const [secretMarks, setSecretMarks] = useState<Record<number, Finding[]>>({});
   const [planOpen, setPlanOpenState] = useState(planOpenAtStart);
   /** The list of chats at the left; folded to a narrow rail when closed. */
@@ -245,7 +245,10 @@ export function ChatPage({ project, hasProjects, onCreateProject, incomingDraft,
           return;
         }
         if (e.type === "delta") return addDelta(e.text);
-        if (e.type === "spend") return setSession((cur2) => (cur2 && cur2.id === w.sessionId ? { ...cur2, costUsd: e.usd } : cur2));
+        if (e.type === "spend")
+          return setSession((cur2) =>
+            cur2 && cur2.id === w.sessionId ? { ...cur2, costUsd: e.usd, ...(e.byModel ? { costByModel: e.byModel } : {}), ...(e.proofs ? { proofCostByModel: e.proofs } : {}) } : cur2,
+          );
         if (e.type === "status") return setStatus(e.message);
         if (e.type === "error") setError(e.message);
         if (e.type === "assistant" || e.type === "tool") {
@@ -520,6 +523,7 @@ I am new to this. Explain the problem in plain words, tell me honestly how hard 
               </p>
             </div>
           ))}
+        {panel === "cost" && session && <CostPanel session={session} settings={settings} onClose={() => setPanel("none")} />}
         {panel === "models" && <ModelsPanel settings={settings} chatEffort={effort} onClose={() => setPanel("none")} />}
         {panel === "tools" && <ToolsPanel health={health} settings={settings} saveSettings={saveSettings} sessionId={session?.id} onClose={() => setPanel("none")} />}
 
@@ -676,7 +680,8 @@ I am new to this. Explain the problem in plain words, tell me honestly how hard 
               setSession({ ...session, effort: v });
             } else await saveSettings({ chatEffort: v });
           }}
-          spend={session?.costUsd !== undefined ? formatUsd(session.costUsd) : undefined}
+          spend={session && (session.costUsd !== undefined || session.proofCostByModel) ? formatUsd(chatSpend(session).total) : undefined}
+          onSpend={() => setPanel(panel === "cost" ? "none" : "cost")}
           auto={session ? session.auto === true : newChatAuto}
           onAuto={async (on) => {
             if (session) {
@@ -1550,6 +1555,60 @@ function ModelsPanel({ settings, chatEffort, onClose }: { settings: Settings; ch
         </div>
       </div>
       <p className="muted small">Change them in Settings: the chat model under Setup → Model, the prover under General → Prover models.</p>
+    </div>
+  );
+}
+
+/** What a chat has cost: its own model calls, and the proof runs it started, each by model. */
+export function chatSpend(session: Pick<ChatSession, "costUsd" | "costByModel" | "proofCostByModel">): { chat: number; proofs: number; total: number } {
+  const chat = session.costUsd ?? 0;
+  const proofs = Object.values(session.proofCostByModel ?? {}).reduce((a, b) => a + b, 0);
+  return { chat, proofs, total: chat + proofs };
+}
+
+/** The chat's cost, by model: clicking the cost beside the chat box opens it. */
+function CostPanel({ session, settings, onClose }: { session: ChatSession; settings: Settings; onClose: () => void }) {
+  const { chat, proofs, total } = chatSpend(session);
+  const provers = settings.proverModel.split(",").map((m) => m.trim());
+  const role = (m: string) => (provers.includes(m) ? "prover" : m === settings.models[settings.provider] ? "main model" : "");
+  const rows = (by: Record<string, number> | undefined, fallback?: number) => {
+    const entries = Object.entries(by ?? {}).filter(([, usd]) => usd > 0);
+    if (!entries.length && fallback) return [["(not kept per model for this chat)", fallback] as [string, number]];
+    return entries.sort((a, b) => b[1] - a[1]);
+  };
+  const Table = ({ title, sum, data }: { title: string; sum: number; data: [string, number][] }) => (
+    <div className="models-row">
+      <div className="models-role">
+        {title} · {formatUsd(sum)}
+      </div>
+      {data.length ? (
+        data.map(([m, usd]) => (
+          <div key={m} className="cost-line">
+            <span>
+              <b>{m}</b> {role(m) && <span className="muted small">{role(m)}</span>}
+            </span>
+            <span>{formatUsd(usd)}</span>
+          </div>
+        ))
+      ) : (
+        <div className="muted small">Nothing yet.</div>
+      )}
+    </div>
+  );
+  return (
+    <div className="chat-panel">
+      <div className="row gap-sm">
+        <CircleDollarSign size={16} />
+        <b>This chat's cost: {formatUsd(total)}</b>
+        <button className="icon-btn" style={{ marginLeft: "auto" }} onClick={onClose} aria-label="Close">
+          <X size={15} />
+        </button>
+      </div>
+      <div className="models-list">
+        <Table title="The chat (plan, talk, Autopilot)" sum={chat} data={rows(session.costByModel, chat)} />
+        <Table title="Proof runs it started" sum={proofs} data={rows(session.proofCostByModel)} />
+      </div>
+      <p className="muted small">Each run's full cost is also in Proof attempts (History). Costs use the prices saved in Setup; a model with no price saved is counted at the assumed price.</p>
     </div>
   );
 }

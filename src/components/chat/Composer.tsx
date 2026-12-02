@@ -42,6 +42,8 @@ type Props = {
   auto: boolean;
   onAuto: (on: boolean) => void;
   spend?: string;
+  /** Opens the breakdown of the chat's cost by model. */
+  onSpend?: () => void;
   /** Opens the pull request panel (own repository or the Mack one). */
   onPullRequest?: () => void;
   /** Writes the paper of what Lean verified (/paper). */
@@ -211,7 +213,11 @@ export function Composer(p: Props) {
           >
             <Rocket size={14} /> Autopilot{p.auto ? " on" : ""}
           </button>
-          {p.spend && <span className="spend-chip" title="What this chat's model calls have cost, sub-agents and suggestions included">{p.spend}</span>}
+          {p.spend && (
+            <button type="button" className="spend-chip" title="What this chat has cost, with the proof runs it started: click for the breakdown by model" onClick={p.onSpend}>
+              {p.spend}
+            </button>
+          )}
           <span className="composer-hint">{p.busy ? "Enter sends now · it reaches the assistant between steps" : "Enter to send · Shift+Enter for a new line · / for commands"}</span>
           <div className="composer-actions">
             {p.busy ? (
