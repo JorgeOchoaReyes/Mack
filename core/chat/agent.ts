@@ -51,6 +51,10 @@ export type ChatSession = {
   rememberedAt?: number;
   /** USD this chat has spent, its sub-agents and suggestions included. */
   costUsd?: number;
+  /** That spend by model. */
+  costByModel?: Record<string, number>;
+  /** USD the proof runs this chat started spent, by model (the prover's attempts and the main model's part). */
+  proofCostByModel?: Record<string, number>;
   /** Memory lines the agent cited as having changed what it did. */
   citations?: string[];
   /** The older part of a long conversation, replaced by a summary for the model: messages before `upto`. */
@@ -63,7 +67,7 @@ export type ChatEvent =
   | { type: "assistant"; content: string; tokens: number }
   | { type: "tool"; outcome: ToolOutcome }
   | { type: "status"; message: string }
-  | { type: "spend"; usd: number; limit: number; estimated: boolean }
+  | { type: "spend"; usd: number; limit: number; estimated: boolean; byModel?: Record<string, number>; proofs?: Record<string, number> }
   | { type: "done" }
   | { type: "error"; message: string };
 
