@@ -1,0 +1,5 @@
+{
+  "slug": "zz-debug-implicit",
+  "title": "Debug (temporary)",
+  "goal": "Temporary: read Lean output"
+}

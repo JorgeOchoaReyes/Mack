@@ -135,7 +135,7 @@ export async function pristineType(frozen: string, run: LeanRun): Promise<{ ok: 
   if (r.kind === "noVerdict") return { ok: false, reason: r.reason };
   if (r.kind === "refused" || hasLeanError(r.output)) return { ok: false, reason: excerpt(r.output) };
   const report = harnessReport(r.output, marker, thm);
-  if (!report) return { ok: false, reason: `Lean printed no report for \`${thm}\` after the file:\n${excerpt(r.output)}` };
+  if (!report) return { ok: false, reason: `Lean printed no report for \`${thm}\` after the file:\n${r.output.slice(-3000)}` };
   return { ok: true, type: report.type };
 }
 
