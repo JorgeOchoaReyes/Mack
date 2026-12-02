@@ -913,25 +913,17 @@ const Conversation = memo(function Conversation({ messages, projectId, secretMar
               <Stamp at={m.at} />
             </div>
           );
-        if (m.source === "auto")
-          return (
-            <div key={k} className="event-note fade-in">
-              <Rocket size={13} />
-              <span>
-                <b>Autopilot</b> <NoteText text={m.content} limit={200} />
-              </span>
-              <Stamp at={m.at} />
-            </div>
-          );
+        if (m.source === "auto") return <Note key={k} icon={<Rocket size={13} />} label="Autopilot" text={m.content} limit={200} at={m.at} />;
         if (m.source === "reminder" || m.source === "job")
           return (
-            <div key={k} className="event-note fade-in">
-              {m.source === "reminder" ? <AlarmClock size={13} /> : <Terminal size={13} />}
-              <span>
-                <b>{m.source === "reminder" ? "Reminder" : "Background work"}</b> <NoteText text={m.content} limit={300} />
-              </span>
-              <Stamp at={m.at} />
-            </div>
+            <Note
+              key={k}
+              icon={m.source === "reminder" ? <AlarmClock size={13} /> : <Terminal size={13} />}
+              label={m.source === "reminder" ? "Reminder" : "Background work"}
+              text={m.content}
+              limit={300}
+              at={m.at}
+            />
           );
         return (
           <div key={k} className="msg user fade-in">
@@ -1497,32 +1489,51 @@ function SwarmsPanel({ projectId, sessionId, onClose }: { projectId: string; ses
   );
 }
 
-/** A note's text: its first line up to `limit` characters, and the whole of it on request. */
-function NoteText({ text, limit }: { text: string; limit: number }) {
+/** `code` in a note's text as code; the rest as it is. */
+function NoteBody({ text }: { text: string }) {
+  return <>{text.split(/(`[^`\n]+`)/g).map((x, i) => (/^`[^`]+`$/.test(x) ? <code key={i}>{x.slice(1, -1)}</code> : x))}</>;
+}
+
+/**
+ * A note from Autopilot, a reminder or background work. Folded, it is one line: its first line up to `limit`
+ * characters, with Show all. Open, it is a card: the label, time and Show less on top, the whole text below.
+ */
+function Note({ icon, label, text, limit, at }: { icon: React.ReactNode; label: string; text: string; limit: number; at?: number }) {
   const [open, setOpen] = useState(false);
   const first = text.split("\n")[0];
   const cut = first.length > limit || text.trim() !== first.trim();
   if (open)
     return (
-      <>
-        <span className="note-full">{text}</span>{" "}
-        <button className="note-more" onClick={() => setOpen(false)}>
-          Show less
-        </button>
-      </>
+      <div className="event-note note-open fade-in">
+        <div className="note-head">
+          {icon}
+          <b>{label}</b>
+          <Stamp at={at} />
+          <button className="note-more" onClick={() => setOpen(false)}>
+            Show less
+          </button>
+        </div>
+        <div className="note-full">
+          <NoteBody text={text.trim()} />
+        </div>
+      </div>
     );
   return (
-    <>
-      {first.length > limit ? `${first.slice(0, limit).replace(/\s+\S*$/, "")}…` : first}
-      {cut && (
-        <>
-          {first.length > limit ? "" : " …"}{" "}
-          <button className="note-more" onClick={() => setOpen(true)}>
-            Show all
-          </button>
-        </>
-      )}
-    </>
+    <div className="event-note fade-in">
+      {icon}
+      <span>
+        <b>{label}</b> <NoteBody text={first.length > limit ? `${first.slice(0, limit).replace(/\s+\S*$/, "")}…` : first} />
+        {cut && (
+          <>
+            {first.length > limit ? "" : " …"}{" "}
+            <button className="note-more" onClick={() => setOpen(true)}>
+              Show all
+            </button>
+          </>
+        )}
+      </span>
+      <Stamp at={at} />
+    </div>
   );
 }
 
