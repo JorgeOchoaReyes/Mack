@@ -180,7 +180,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
       throw new HttpError(`${this.name} returned ${res.status}: ${body}`, res.status);
     }
     if (request.onDelta && (res.headers.get("content-type") ?? "").includes("text/event-stream") && res.body) {
-      return this.readStream(res.body, request.onDelta, markStreamed, alive);
+      return this.readStream(res.body, request.onDelta, markStreamed, alive, request.onThinking, request.onProgress);
     }
     const json = (await res.json()) as {
       model?: string;
@@ -207,7 +207,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
   }
 
   /** Server-sent events: `data: {choices:[{delta:{content}}]}` lines until `data: [DONE]`. */
-  private async readStream(body: ReadableStream<Uint8Array>, onDelta: (t: string) => void, markStreamed: () => void, alive: () => void): Promise<ChatResponse> {
+  private async readStream(body: ReadableStream<Uint8Array>, onDelta: (t: string) => void, markStreamed: () => void, alive: () => void, onThinking?: (t: string) => void, onProgress?: (chars: number) => void): Promise<ChatResponse> {
     const reader = body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
@@ -234,6 +234,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
       if (thought || j.choices?.[0]?.delta?.content) alive();
       if (thought) {
         reasoning += thought;
+        onThinking?.(thought);
         // Thinking already paid for: the call is not made again if it then stalls.
         markStreamed();
       }
@@ -249,6 +250,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
         const cur = (calls[i] ??= { index: i, function: { name: "", arguments: "" } });
         if (c.function?.name) cur.function!.name = (cur.function!.name ?? "") + c.function.name;
         if (c.function?.arguments) cur.function!.arguments = (cur.function!.arguments ?? "") + c.function.arguments;
+        onProgress?.((c.function?.name?.length ?? 0) + (c.function?.arguments?.length ?? 0));
         alive();
         markStreamed();
       }

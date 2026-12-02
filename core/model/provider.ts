@@ -28,6 +28,10 @@ export type ChatRequest = {
   tools?: ToolDef[];
   /** Called with each piece of the answer as it streams; the response still carries the whole answer. */
   onDelta?: (text: string) => void;
+  /** Called with each piece of the model's thinking as it streams, when the provider sends it apart from the answer. */
+  onThinking?: (text: string) => void;
+  /** Called with the size of each other piece that streams (a tool call's arguments), so a caller sees it is working. */
+  onProgress?: (chars: number) => void;
   signal?: AbortSignal;
 };
 
