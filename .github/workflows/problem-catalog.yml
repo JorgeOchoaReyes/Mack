@@ -21,6 +21,9 @@ on:
 permissions:
   contents: write
   pull-requests: write
+  # A push made with the workflow's own token starts no workflows, so the commit below would have no checks
+  # and the pull request could not merge: this lets it start the required ones on that commit itself.
+  actions: write
 concurrency:
   group: problem-catalog-${{ github.ref }}
   cancel-in-progress: true
@@ -105,6 +108,8 @@ jobs:
           git commit -m "Problem catalogue: keep the $count problems that check with Lean"
           git push origin "HEAD:refs/heads/$BRANCH"
           echo "### Committed the checked catalogue ($count problems) to $BRANCH" >> "$GITHUB_STEP_SUMMARY"
+          # The required checks on the new commit (see the permissions above).
+          for wf in ci.yml benchmarks-check.yml real-lean.yml; do GH_TOKEN="${{ github.token }}" gh workflow run "$wf" --ref "$BRANCH"; done
       - name: Open the catalogue as a pull request
         if: github.event_name == 'workflow_dispatch'
         shell: bash

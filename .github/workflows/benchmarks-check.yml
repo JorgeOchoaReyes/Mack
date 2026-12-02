@@ -12,6 +12,8 @@
 name: Benchmark runs
 on:
   pull_request:
+  # Started by the problem catalogue workflow on the commit it pushes; compares with main then.
+  workflow_dispatch:
 permissions:
   contents: read
 jobs:
@@ -32,7 +34,7 @@ jobs:
           # Official runs may only come from a branch in this repo (its own workflow), never from a fork.
           MACK_OFFICIAL_ALLOWED: ${{ github.event.pull_request.head.repo.full_name == github.repository && '1' || '0' }}
         run: |
-          dirs=$(git diff --name-only "origin/${{ github.base_ref }}"...HEAD -- benchmarks/runs | awk -F/ 'NF>=4 {print $1"/"$2"/"$3}' | sort -u | tr '\n' ' ')
+          dirs=$(git diff --name-only "origin/${{ github.base_ref || 'main' }}"...HEAD -- benchmarks/runs | awk -F/ 'NF>=4 {print $1"/"$2"/"$3}' | sort -u | tr '\n' ' ')
           node dist-electron/scripts/validate-bench.js $dirs
 
   proofs:
@@ -48,7 +50,7 @@ jobs:
         run: |
           dirs=""
           # Only well-formed folder names (the validate job reports the others), so no name reaches a command line as code.
-          for d in $(git diff --name-only "origin/${{ github.base_ref }}"...HEAD -- benchmarks/runs | awk -F/ 'NF>=4 {print $1"/"$2"/"$3}' | sort -u | grep -E '^benchmarks/runs/[a-z0-9][a-z0-9-]{0,99}$' || true); do
+          for d in $(git diff --name-only "origin/${{ github.base_ref || 'main' }}"...HEAD -- benchmarks/runs | awk -F/ 'NF>=4 {print $1"/"$2"/"$3}' | sort -u | grep -E '^benchmarks/runs/[a-z0-9][a-z0-9-]{0,99}$' || true); do
             [ -f "$d/run.json" ] && dirs="$dirs $d"
           done
           echo "dirs=$dirs" >> "$GITHUB_OUTPUT"
