@@ -1,6 +1,6 @@
 import { UltramathView } from "../components/UltramathView";
 import type { Proved, RunEvent, SwarmRecord } from "../api";
-import { AlarmClock, ArrowDown, CircleDollarSign, Cpu, Cloud, CloudDownload, CloudUpload, Brain, Check, ChevronRight, PanelLeftClose, PanelLeftOpen, Rocket, Users, Download, ExternalLink, GitCompare, GitPullRequest, KeyRound, FolderPlus, ListChecks, MessageSquarePlus, ShieldAlert, ShieldCheck, Terminal, Trash2, Wrench, X } from "lucide-react";
+import { AlarmClock, ArrowDown, CircleAlert, CircleDollarSign, Cpu, Cloud, CloudDownload, CloudUpload, Brain, Check, ChevronRight, PanelLeftClose, PanelLeftOpen, Rocket, Users, Download, ExternalLink, GitCompare, GitPullRequest, KeyRound, FolderPlus, ListChecks, MessageSquarePlus, ShieldAlert, ShieldCheck, Terminal, Trash2, Wrench, X } from "lucide-react";
 import { Fragment, memo, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import {
   api,
@@ -645,29 +645,33 @@ I am new to this. Explain the problem in plain words, tell me honestly how hard 
           ))}
           {otherApprovals.length > 0 && <div className="notice">Another chat is waiting for your approval.</div>}
           {autoNote && !busy && (
-            <div className="event-note fade-in">
+            <div className="event-note note-auto fade-in">
               <Rocket size={13} />
               <span>{autoNote}</span>
             </div>
           )}
-          {busy && !(streaming && visible(streaming)) && (
-            <div className="thinking fade-in">
-              <span className="dots">
-                <i />
-                <i />
-                <i />
-              </span>
-              {status || "Thinking"}
-            </div>
-          )}
-          {/* While it works, which plan step it is on: shown even while its thinking or reply is streaming. */}
-          {busy && currentStep && (
-            <div className="current-step fade-in" title={currentStep.why ? `Why: ${currentStep.why}` : undefined}>
-              <ListChecks size={13} />
-              <span>
-                {currentStep.status === "doing" ? "Working on" : "Next"} step <b>{currentStep.id}</b>: {currentStep.title}
-              </span>
-              {streaming && visible(streaming) && status && <span className="muted"> · {status}</span>}
+          {/* While it works: what it is doing now and, below, which plan step that is for. */}
+          {busy && (
+            <div className="working fade-in">
+              {!(streaming && visible(streaming)) && (
+                <div className="thinking">
+                  <span className="dots">
+                    <i />
+                    <i />
+                    <i />
+                  </span>
+                  {status || "Thinking"}
+                </div>
+              )}
+              {currentStep && (
+                <div className="current-step" title={currentStep.why ? `Why: ${currentStep.why}` : undefined}>
+                  <ListChecks size={13} />
+                  <span>
+                    <span className="current-step-label">{currentStep.status === "doing" ? "Working on" : "Next step"}</span> <b>{currentStep.id}</b> · {currentStep.title}
+                  </span>
+                  {streaming && visible(streaming) && status && <span className="muted"> · {status}</span>}
+                </div>
+              )}
             </div>
           )}
           {!following && session && (
@@ -874,6 +878,20 @@ const Conversation = memo(function Conversation({ messages, projectId, secretMar
         if (k < start) return null;
         const mark = secretMarks[it.index] && <SecretMark findings={secretMarks[it.index]} />;
         if (it.kind === "activity") return <Activity key={k} results={it.results} running={busy && k === list.length - 1} onOpenInProve={onOpenInProve} />;
+        if (it.kind === "assistant" && it.text.startsWith(NO_REPLY)) {
+          // Mack's own note that the model gave no answer: a warning card, not a message from the assistant.
+          const [title, ...rest] = it.text.slice(2).split("**");
+          return (
+            <div key={k} className="no-reply fade-in">
+              <CircleAlert size={15} />
+              <div>
+                <b>{title.replace(/\.$/, "").replace(/^No answer this time: /, "No answer: ")}</b>
+                <Markdown text={rest.join("**").trim()} projectId={projectId} />
+                <Stamp at={it.at} />
+              </div>
+            </div>
+          );
+        }
         if (it.kind === "assistant") {
           const { body, choices } = splitChoices(it.text);
           const answered = choices.length ? replyAfter(k) : undefined;
@@ -905,7 +923,7 @@ const Conversation = memo(function Conversation({ messages, projectId, secretMar
         const m = it.m;
         if (m.source === "mack")
           return (
-            <div key={k} className="event-note fade-in">
+            <div key={k} className="event-note note-mack fade-in">
               <Rocket size={13} />
               <span>
                 <b>Mack</b> asked the assistant to act on what it said instead of only describing it.
@@ -913,13 +931,14 @@ const Conversation = memo(function Conversation({ messages, projectId, secretMar
               <Stamp at={m.at} />
             </div>
           );
-        if (m.source === "auto") return <Note key={k} icon={<Rocket size={13} />} label="Autopilot" text={m.content} limit={200} at={m.at} />;
+        if (m.source === "auto") return <Note key={k} kind="auto" icon={<Rocket size={13} />} label="Autopilot" text={m.content} limit={200} at={m.at} />;
         if (m.source === "reminder" || m.source === "job")
           return (
             <Note
               key={k}
+              kind={m.source}
               icon={m.source === "reminder" ? <AlarmClock size={13} /> : <Terminal size={13} />}
-              label={m.source === "reminder" ? "Reminder" : "Background work"}
+              label={m.source === "reminder" ? "Mack to the model" : "Background work"}
               text={m.content}
               limit={300}
               at={m.at}
@@ -1489,6 +1508,9 @@ function SwarmsPanel({ projectId, sessionId, onClose }: { projectId: string; ses
   );
 }
 
+/** How Mack's own "the model gave no answer" notes start (NO_ANSWER and CUT_OFF in core/chat/agent.ts). */
+const NO_REPLY = "**No answer this time";
+
 /** `code` in a note's text as code; the rest as it is. */
 function NoteBody({ text }: { text: string }) {
   return <>{text.split(/(`[^`\n]+`)/g).map((x, i) => (/^`[^`]+`$/.test(x) ? <code key={i}>{x.slice(1, -1)}</code> : x))}</>;
@@ -1498,13 +1520,13 @@ function NoteBody({ text }: { text: string }) {
  * A note from Autopilot, a reminder or background work. Folded, it is one line: its first line up to `limit`
  * characters, with Show all. Open, it is a card: the label, time and Show less on top, the whole text below.
  */
-function Note({ icon, label, text, limit, at }: { icon: React.ReactNode; label: string; text: string; limit: number; at?: number }) {
+function Note({ kind, icon, label, text, limit, at }: { kind: string; icon: React.ReactNode; label: string; text: string; limit: number; at?: number }) {
   const [open, setOpen] = useState(false);
   const first = text.split("\n")[0];
   const cut = first.length > limit || text.trim() !== first.trim();
   if (open)
     return (
-      <div className="event-note note-open fade-in">
+      <div className={`event-note note-${kind} note-open fade-in`}>
         <div className="note-head">
           {icon}
           <b>{label}</b>
@@ -1519,7 +1541,7 @@ function Note({ icon, label, text, limit, at }: { icon: React.ReactNode; label: 
       </div>
     );
   return (
-    <div className="event-note fade-in">
+    <div className={`event-note note-${kind} fade-in`}>
       {icon}
       <span>
         <b>{label}</b> <NoteBody text={first.length > limit ? `${first.slice(0, limit).replace(/\s+\S*$/, "")}…` : first} />

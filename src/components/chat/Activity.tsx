@@ -147,7 +147,7 @@ function ActivityView({ results, running, onOpenInProve }: ActivityProps) {
               <f.icon size={11} /> {f.label}
             </span>
           ))}
-          {others > 0 && <span className="muted small">{features.length ? `+ ${others} file and read step${others === 1 ? "" : "s"}` : "files and reading"}</span>}
+          {others > 0 && <span className="muted small">{features.length ? `+ ${others} file step${others === 1 ? "" : "s"}` : "reading and writing files"}</span>}
         </span>
         {failed > 0 && (
           <span className="act-tag bad">
