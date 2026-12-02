@@ -90,6 +90,13 @@ export function Composer(p: Props) {
   };
 
   const onKey = (e: KeyboardEvent<HTMLTextAreaElement>) => {
+    // A command typed out in full and run here (/models, /memory, /new …) runs on Enter, instead of going to the
+    // assistant as a message; one that is meant to be sent (/skill) is sent as before.
+    const exact = slash ? p.commands.find((c) => c.name === p.value.trim()) : undefined;
+    if (e.key === "Enter" && !e.shiftKey && exact?.run) {
+      e.preventDefault();
+      return pick(exact);
+    }
     if (matches.length) {
       if (e.key === "ArrowDown") return e.preventDefault(), setActive((a) => (a + 1) % matches.length);
       if (e.key === "ArrowUp") return e.preventDefault(), setActive((a) => (a - 1 + matches.length) % matches.length);
