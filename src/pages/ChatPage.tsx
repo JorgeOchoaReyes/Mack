@@ -840,6 +840,8 @@ const CHAT_PAGE = 120;
 /** The stored messages; memoized, so a reply streaming in below does not re-render the whole history. */
 const Conversation = memo(function Conversation({ messages, projectId, secretMarks, busy, onChoose, onOpenInProve }: { messages: StoredMessage[]; projectId: string; secretMarks: Record<number, Finding[]>; busy: boolean; onChoose: (choice: string) => void; onOpenInProve: (path: string) => void }) {
   const list = items(messages);
+  // The newest reply stays open; older long ones fold to their start.
+  const lastAssistant = list.reduce((last, it, k) => (it.kind === "assistant" ? k : last), -1);
   /** The person's reply right after a message, to show which option they took. */
   const replyAfter = (k: number): string | undefined => {
     const next = list.slice(k + 1).find((x) => x.kind === "user");
@@ -913,7 +915,9 @@ const Conversation = memo(function Conversation({ messages, projectId, secretMar
                 <Logo />
               </div>
               <div className="msg-body">
-                <Markdown text={body} projectId={projectId} />
+                <Fold long={k !== lastAssistant && body.length > FOLD_CHARS}>
+                  <Markdown text={body} projectId={projectId} />
+                </Fold>
                 {choices.length > 0 && (
                   <div className={`choices ${open ? "" : "closed"}`} role="group" aria-label="Options">
                     {choices.map((c) => (
@@ -1515,6 +1519,23 @@ function SwarmsPanel({ projectId, sessionId, onClose }: { projectId: string; ses
           </details>
         );
       })}
+    </div>
+  );
+}
+
+/** Replies longer than this fold to their start, except the newest. */
+const FOLD_CHARS = 1400;
+
+/** A long reply, folded to its first lines with Show full reply; open, it can fold again. */
+function Fold({ long, children }: { long: boolean; children: React.ReactNode }) {
+  const [open, setOpen] = useState(false);
+  if (!long) return <>{children}</>;
+  return (
+    <div className={`fold ${open ? "open" : ""}`}>
+      <div className="fold-body">{children}</div>
+      <button type="button" className="note-more fold-toggle" onClick={() => setOpen(!open)}>
+        {open ? "Show less" : "Show full reply"}
+      </button>
     </div>
   );
 }

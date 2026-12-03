@@ -18,8 +18,8 @@ export type Liveness = {
   outputAt: number;
   /** Characters the model sent in this call, answer and thinking. */
   chars: number;
-  /** The model is answering, or its tool calls are running (with how many are left). */
-  phase: { kind: "model" } | { kind: "tools"; left: number; of: number };
+  /** The model is answering, or its tool calls are running (with how many are left, and which, in order). */
+  phase: { kind: "model" } | { kind: "tools"; left: number; of: number; names?: string[] };
   /** The model's thinking in this call, its last part, when the provider sends it. */
   thinking: string;
 };
@@ -28,6 +28,26 @@ export const freshLiveness = (now = Date.now()): Liveness => ({ turnAt: now, ste
 
 /** The tool calls in an assistant reply (each is a ```tool block, however the model made it). */
 export const toolCallsIn = (text: string) => (text.match(/```tool\b/g) ?? []).length;
+
+/** The tools a reply calls, in order, by name. */
+export const toolNamesIn = (text: string) => [...text.matchAll(/```tool\b[\s\S]*?"name"\s*:\s*"([A-Za-z_]+)"/g)].map((m) => m[1]);
+
+/** What a running tool is doing, in words. */
+const TOOL_WORDS: [RegExp, string][] = [
+  [/^start_proof$/, "Proof run"],
+  [/^discovery_start$/, "Proof search over lemmas"],
+  [/^construction_search$/, "Construction search"],
+  [/^ultramath_/, "Ultramath swarm"],
+  [/^verify_lean$/, "Strict verifier"],
+  [/^check_statement$/, "Statement check"],
+  [/^check_lean$/, "Lean check"],
+  [/^search_mathlib$/, "Searching Mathlib"],
+  [/^(web_search|fetch_url|http_request)$/, "Reading the web"],
+  [/^shell_/, "Running a command"],
+  [/^run_agent$/, "Sub-agent"],
+  [/^(write_file|read_file|list_files|remove_file)$/, "Files"],
+];
+export const toolWords = (name?: string) => (name && TOOL_WORDS.find(([re]) => re.test(name))?.[1]) || "Running a tool";
 
 /** The next state after a chat event. */
 export function nextLiveness(l: Liveness, e: { type: string; text?: string; content?: string; chars?: number }, now = Date.now()): Liveness {
@@ -44,7 +64,7 @@ export function nextLiveness(l: Liveness, e: { type: string; text?: string; cont
   }
   if (e.type === "assistant") {
     const n = toolCallsIn(e.content ?? "");
-    return { ...l, stepAt: now, outputAt: now, chars: 0, thinking: "", phase: n ? { kind: "tools", left: n, of: n } : { kind: "model" } };
+    return { ...l, stepAt: now, outputAt: now, chars: 0, thinking: "", phase: n ? { kind: "tools", left: n, of: n, names: toolNamesIn(e.content ?? "") } : { kind: "model" } };
   }
   if (e.type === "tool") {
     if (l.phase.kind === "tools" && l.phase.left > 1) return { ...l, outputAt: now, phase: { ...l.phase, left: l.phase.left - 1 } };
@@ -74,21 +94,28 @@ export function LiveStatus({ live, status, model, onStop }: { live: Liveness; st
   const tools = live.phase.kind === "tools";
   const quiet = now - live.outputAt;
   const stuck = quiet > (tools ? QUIET_TOOLS_MS : QUIET_MS);
-  const label = tools ? (live.phase.kind === "tools" && live.phase.of > 1 ? `Running tools · ${live.phase.of - live.phase.left + 1} of ${live.phase.of}` : "Running a tool") : live.thinking ? "Thinking" : live.chars ? "Writing" : "Waiting for the model";
+  const label =
+    live.phase.kind === "tools"
+      ? `${toolWords(live.phase.names?.[live.phase.of - live.phase.left])}${live.phase.of > 1 ? ` · ${live.phase.of - live.phase.left + 1} of ${live.phase.of}` : ""}`
+      : live.thinking
+        ? "Thinking"
+        : live.chars
+          ? "Writing"
+          : "Waiting for the model";
   // Mack's own notes ("The model's reply was empty…") go on a line of their own, under the short label.
   const note = status && status !== "Thinking…" && status !== "Thinking" ? status : "";
   const tokens = Math.round(live.chars / 4);
   return (
     <div className="live-wrap">
       <div className={`live-line ${stuck ? "stuck" : ""}`}>
-        <button type="button" className="live-main" onClick={() => setOpen(!open)} title="Show what the model is thinking right now" aria-expanded={open}>
+        <span className="live-main">
           <span className="dots">
             <i />
             <i />
             <i />
           </span>
           <b>{label}</b>
-        </button>
+        </span>
         <span className="live-sep">·</span>
         <span className="live-num">{seconds(now - live.stepAt)}</span>
         {!tools && tokens > 0 && (
@@ -107,6 +134,9 @@ export function LiveStatus({ live, status, model, onStop }: { live: Liveness; st
         ) : (
           !tools && <span className="live-pill">{quiet < 3000 ? "output arriving" : `last output ${seconds(quiet)} ago`}</span>
         )}
+        <button type="button" className={`live-think ${open ? "on" : ""}`} onClick={() => setOpen(!open)} title="See what the model is thinking right now" aria-expanded={open}>
+          <Brain size={13} /> {open ? "Hide thinking" : "Show thinking"}
+        </button>
       </div>
       {note && <div className="live-note">{note}</div>}
       {open && <ThinkingPeek live={live} model={model} now={now} onClose={() => setOpen(false)} />}

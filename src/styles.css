@@ -1365,3 +1365,19 @@ button.plan-proved-head .chev { color: var(--muted); transition: transform 0.12s
 .peek-body .muted { font-style: normal; }
 .live-main { text-align: left; }
 .live-note { margin: 4px 0 0 32px; font-size: 12.5px; color: var(--muted); line-height: 1.45; }
+
+/* Chat replies: calmer text, light inline code, math at text size, long replies folded. */
+.msg.assistant .md { font-size: 14px; line-height: 1.58; }
+.msg.assistant .md > * { margin-bottom: 8px; }
+.msg.assistant .md li { margin: 2px 0; }
+.msg.assistant .md .katex { font-size: 1.04em; }
+.md-code { border: 0; background: color-mix(in srgb, var(--sunken) 80%, transparent); padding: 0 4px; border-radius: 4px; font-size: 0.86em; }
+.fold-body { max-height: 15.5em; overflow: hidden; -webkit-mask-image: linear-gradient(#000 70%, transparent); mask-image: linear-gradient(#000 70%, transparent); }
+.fold.open .fold-body { max-height: none; -webkit-mask-image: none; mask-image: none; }
+.fold-toggle { margin-top: 4px; }
+.live-think { display: inline-flex; align-items: center; gap: 5px; margin-left: 4px; border: 1px solid color-mix(in srgb, var(--accent-edge) 55%, transparent); background: var(--accent-soft); color: var(--accent-text); border-radius: 99px; padding: 2px 10px; font: inherit; font-size: 12px; font-weight: 550; cursor: pointer; }
+.live-think:hover, .live-think.on { border-color: var(--accent-edge); }
+.live-main { cursor: default; }
+.live-main b { text-decoration: none; }
+.peek { max-width: 680px; border-color: color-mix(in srgb, var(--accent-edge) 45%, var(--border-strong)); border-left: 3px solid var(--accent-edge); }
+.peek-body { max-height: 240px; font-size: 13px; }
