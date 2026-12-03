@@ -1381,3 +1381,24 @@ button.plan-proved-head .chev { color: var(--muted); transition: transform 0.12s
 .live-main b { text-decoration: none; }
 .peek { max-width: 680px; border-color: color-mix(in srgb, var(--accent-edge) 45%, var(--border-strong)); border-left: 3px solid var(--accent-edge); }
 .peek-body { max-height: 240px; font-size: 13px; }
+
+/* The plan's "To solve it" card and the route/partial tags on steps. */
+.plan-route { border: 1px solid var(--border); border-radius: 9px; background: var(--surface); font-size: 12.5px; padding: 8px 10px; display: grid; gap: 6px; }
+.plan-route.unknown { display: flex; align-items: center; gap: 7px; color: var(--muted); border-style: dashed; }
+.plan-route.complete { border-left: 3px solid var(--ok); }
+.plan-route.gap { border-left: 3px solid #d79a00; }
+.plan-route-head { display: flex; align-items: center; gap: 7px; width: 100%; border: 0; background: none; padding: 0; color: var(--muted); font: inherit; text-align: left; cursor: pointer; }
+.plan-route-head b { color: var(--text); }
+.plan-route-head > svg:first-child { flex: none; color: var(--accent-text); }
+.plan-route-title { flex: 1; min-width: 0; }
+.plan-route-bar { height: 4px; border-radius: 99px; background: var(--sunken); overflow: hidden; }
+.plan-route-bar span { display: block; height: 100%; background: var(--ok); border-radius: 99px; }
+.plan-route-gap { color: var(--text); line-height: 1.45; }
+.plan-route-detail { display: grid; gap: 6px; }
+.plan-route-detail ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 3px; }
+.plan-route-detail li { display: flex; align-items: flex-start; gap: 6px; line-height: 1.35; }
+.plan-route-detail li svg { flex: none; margin-top: 2px; color: var(--muted); }
+.plan-route-detail li.done svg { color: var(--ok); }
+.plan-role { flex: none; font-size: 10.5px; padding: 0 6px; border-radius: 99px; line-height: 16px; text-transform: lowercase; }
+.plan-role.role-route { background: var(--ok-soft); color: var(--ok); }
+.plan-role.role-partial { background: var(--sunken); color: var(--muted); }

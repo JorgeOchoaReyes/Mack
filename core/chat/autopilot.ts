@@ -70,10 +70,18 @@ const goalOf = (plan: Plan) => {
   return goal.length <= GOAL_CHARS ? goal : `${goal.slice(0, GOAL_CHARS).replace(/\s+\S*$/, "")}…`;
 };
 
+/** What the plan says about solving the whole problem, for the goal check: the route left, or the gap to close. */
+function route(plan: Plan): string {
+  const left = plan.steps.filter((s) => s.role === "route" && s.status !== "done" && s.status !== "dropped");
+  if (!plan.route) return 'The plan does not yet say whether it solves the problem: set its route with plan_update (complete, or the gap) and mark route and partial steps. ';
+  if (!plan.route.complete) return `The plan does not solve the problem yet; its gap: "${plan.route.gap ?? "not said"}". Work toward closing the gap, or say why it cannot be closed now. `;
+  return left.length ? `The route to a full solution has ${left.length} step${left.length === 1 ? "" : "s"} left (${left.map((s) => s.id).join(", ")}). ` : "Every route step is done: assemble the main theorem now. ";
+}
+
 /** Sent every GOAL_EVERY turns while steps remain: try the main result now, or name what blocks it and make that next. */
 export function goalCheck(plan: Plan): string {
   const proved = (plan.proved ?? []).map((p) => p.theorem ?? p.file);
-  return `Goal check. The main goal is: "${goalOf(plan) || "the problem itself"}". ${proved.length ? `Lean has proved ${proved.length} result${proved.length === 1 ? "" : "s"} so far (${proved.slice(-8).join(", ")}).` : "Nothing is proved yet."} In this turn, either attempt the main theorem (or the largest part of it within reach) from what is proved, with your tools, or, if it is not yet within reach, say in one sentence exactly which missing piece blocks it and make that piece the next plan step with plan_update. Then carry on.`;
+  return `Goal check. The main goal is: "${goalOf(plan) || "the problem itself"}". ${proved.length ? `Lean has proved ${proved.length} result${proved.length === 1 ? "" : "s"} so far (${proved.slice(-8).join(", ")}).` : "Nothing is proved yet."} In this turn, either attempt the main theorem (or the largest part of it within reach) from what is proved, with your tools, or, if it is not yet within reach, say in one sentence exactly which missing piece blocks it and make that piece the next plan step with plan_update. ${route(plan)}Then carry on.`;
 }
 
 export function autopilotNext(o: { plan: Plan; failed: boolean; extendAsks: number; lastReply?: string; idle?: number; turn?: number }): AutoNext {

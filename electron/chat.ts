@@ -105,9 +105,10 @@ export function registerChat(d: Deps): ChatControl {
       args: {
         "goal?": "the problem in one or two plain sentences",
         "outlook?": "where we honestly stand: what is known, how hard it is, what we can realistically aim for",
+        "route?": "{complete, gap?}: complete is true only when doing every route step solves the problem as stated; otherwise gap says in plain words what no step covers yet",
         "deadEnds?": "array of {what, why}: approaches tried that failed and why (a lemma that is false, a tactic route that cannot close a goal, a search that found nothing), added to the list kept across sessions so no one tries them again as they were",
         "steps?":
-          "array of {id, title, kind, via?, status, why?, result?, verified?}: kind is lean, read, compute, think or write; via is the Mack feature that does it (web, python, construction, lean_check, proof_run, proof_search, ultramath, agents, reminder, pull_request or chat); status is todo, doing, done, stuck or dropped; verified is true only when a Lean verifier accepted the step's proof",
+          "array of {id, title, kind, via?, status, role?, why?, result?, verified?}: role is route (a piece of the full solution), partial (progress that does not finish it) or left out for groundwork; kind is lean, read, compute, think or write; via is the Mack feature that does it (web, python, construction, lean_check, proof_run, proof_search, ultramath, agents, reminder, pull_request or chat); status is todo, doing, done, stuck or dropped; verified is true only when a Lean verifier accepted the step's proof",
       },
       protected: false,
     },

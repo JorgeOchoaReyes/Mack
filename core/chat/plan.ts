@@ -30,7 +30,22 @@ export type PlanStep = {
   result?: string;
   /** True only when a Lean verifier accepted this step's proof in a session. */
   verified?: boolean;
+  /**
+   * How the step bears on solving the problem: "route" is a piece of the full solution (the problem is solved once
+   * every route step is done); "partial" is real progress (a special case, a bound) that does not finish it. Absent:
+   * groundwork (reading, computing, setting up).
+   */
+  role?: StepRole;
 };
+
+export const STEP_ROLES = ["route", "partial"] as const;
+export type StepRole = (typeof STEP_ROLES)[number];
+
+/**
+ * Whether the plan's route solves the problem: complete when doing every route step solves it (the last one assembles
+ * the main theorem); otherwise `gap` says what no step covers yet.
+ */
+export type Route = { complete: boolean; gap?: string };
 
 export type Plan = {
   /** The problem in one or two plain sentences. */
@@ -38,6 +53,8 @@ export type Plan = {
   /** Where we stand, honestly: what is known, how hard it is, what we aim for. */
   outlook: string;
   steps: PlanStep[];
+  /** Whether the route steps solve the problem, and what is missing when they do not. */
+  route?: Route;
   /** What Lean accepted, newest last. Only Mack writes this; `plan_update` cannot. */
   proved?: Proved[];
   /**
@@ -197,6 +214,7 @@ export function normalizePlan(raw: unknown, current: Plan): Plan {
           result: text(x.result, 1200),
           // A step stays verified only while it is done; the model cannot clear the record by rewording it.
           verified: status === "done" && (x.verified === true || before?.verified === true) ? true : undefined,
+          role: STEP_ROLES.includes(x.role as StepRole) ? (x.role as StepRole) : undefined,
         },
       ];
     });
@@ -217,10 +235,21 @@ export function normalizePlan(raw: unknown, current: Plan): Plan {
   });
   const stuck = steps.filter((st) => st.status === "stuck" && st.result && !current.steps.some((c) => c.id === st.id && c.status === "stuck")).map((st) => ({ what: st.title, why: st.result ?? "" }));
   const deadEnds = addDeadEnds(current.deadEnds, [...named, ...stuck]);
+  let rawRoute = o.route;
+  if (typeof rawRoute === "string") {
+    try {
+      rawRoute = JSON.parse(rawRoute);
+    } catch {
+      rawRoute = undefined;
+    }
+  }
+  const r = rawRoute && typeof rawRoute === "object" ? (rawRoute as Record<string, unknown>) : undefined;
+  const route: Route | undefined = r ? { complete: r.complete === true || r.complete === "true", ...(text(r.gap, 600) ? { gap: text(r.gap, 600) } : {}) } : current.route;
   return {
     goal: text(o.goal, 800) ?? current.goal,
     outlook: text(o.outlook, 1500) ?? current.outlook,
     steps,
+    ...(route ? { route } : {}),
     // Kept from the current plan whatever the call says: only a verifier's verdict adds to it.
     ...(current.proved ? { proved: current.proved } : {}),
     ...(deadEnds ? { deadEnds } : {}),
@@ -248,6 +277,7 @@ Plan with everything Mack can do, and give each step a \`via\` naming the featur
 - "pull_request": \`open_pr\` to publish finished, verified work for review.
 - "chat": explaining, deciding and writing up in the conversation itself.
 A good plan mixes these: understand and read first, compute to build intuition, state precisely in Lean, prove the known pieces with proof runs or one proof search, put a swarm on the genuinely hard part, and write up honestly what was and was not proved.`;
+  const scope = `Scope the plan by what solves the problem. Before listing steps, work out the route to a full solution: the pieces that, once all proved, give the main theorem, the last of them assembling it. Give each step a \`role\`: "route" for a piece of that full solution, "partial" for real progress that does not finish it (a special case, a weaker bound, a small-n check in Lean), none for groundwork (reading, computing, setting up). Then set \`route\` honestly: {complete: true} only when doing every route step would solve the problem as stated; otherwise {complete: false, gap: "..."} naming in one or two plain sentences exactly what no step covers yet (for an open problem, the missing idea). Keep it current: when a route step turns out false or out of reach, say so in the gap, and when a new idea closes the gap, add its steps as route steps. The person reads this first to know whether the plan can solve the problem at all.`;
   const tell = `When a verifier accepts a proof, Mack adds it to the plan's "Proved" list, which the person sees at the top of the plan, and marks the step verified. Then tell the person, in plain words and in a few sentences: what the theorem says, using a small example such as n = 3; how it answers or relates to their question; which file holds it; and what is still not proved. Name the theorem and file in your message so they can find them.`;
   const proved = plan.proved?.length
     ? `\n\nProved (recorded by Mack from the verifier, newest last):\n${plan.proved.map((p) => `- ${p.theorem ?? "(theorem)"} in ${p.file}, by ${p.how === "proof_run" ? `proof run ${p.proof ?? ""}`.trim() : `verify_lean${p.proof ? ` of ${p.proof}` : ""}`}`).join("\n")}`
@@ -255,7 +285,8 @@ A good plan mixes these: understand and read first, compute to build intuition, 
   const dead = plan.deadEnds?.length
     ? `\n\nTried and failed (do not repeat these as they were; change the approach, or say what is different this time):\n${plan.deadEnds.map((d) => `- ${d.what}${d.why ? `: ${d.why}` : ""}`).join("\n")}`
     : "";
-  if (!plan.goal && !plan.steps.length) return `${how}\n\n${tell}\n\nThere is no plan yet.${proved}${dead}`;
-  const steps = plan.steps.map((s) => `- [${s.status}${s.verified ? ", verified" : ""}] (${s.kind}${s.via ? ` via ${s.via}` : ""}) ${s.id}: ${s.title}${s.result ? ` — ${s.result}` : ""}`).join("\n");
-  return `${how}\n\n${tell}\n\nThe current plan:\nGoal: ${plan.goal || "(not set)"}\nOutlook: ${plan.outlook || "(not set)"}\nSteps:\n${steps || "(none)"}${proved}${dead}`;
+  if (!plan.goal && !plan.steps.length) return `${how}\n\n${scope}\n\n${tell}\n\nThere is no plan yet.${proved}${dead}`;
+  const steps = plan.steps.map((s) => `- [${s.status}${s.verified ? ", verified" : ""}${s.role ? `, ${s.role}` : ""}] (${s.kind}${s.via ? ` via ${s.via}` : ""}) ${s.id}: ${s.title}${s.result ? ` — ${s.result}` : ""}`).join("\n");
+  const route = plan.route ? (plan.route.complete ? "complete: doing every route step solves the problem" : `not complete; gap: ${plan.route.gap ?? "(not said)"}`) : "(not set: set it with plan_update)";
+  return `${how}\n\n${scope}\n\n${tell}\n\nThe current plan:\nGoal: ${plan.goal || "(not set)"}\nOutlook: ${plan.outlook || "(not set)"}\nRoute: ${route}\nSteps:\n${steps || "(none)"}${proved}${dead}`;
 }
