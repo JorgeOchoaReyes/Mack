@@ -55,6 +55,8 @@ export type ChatSession = {
   costByModel?: Record<string, number>;
   /** USD the proof runs this chat started spent, by model (the prover's attempts and the main model's part). */
   proofCostByModel?: Record<string, number>;
+  /** The frozen files this chat started proof runs on: a long proof by hand of one of them is let through. */
+  proofRunPaths?: string[];
   /** Memory lines the agent cited as having changed what it did. */
   citations?: string[];
   /** The older part of a long conversation, replaced by a summary for the model: messages before `upto`. */
@@ -201,8 +203,8 @@ export function proverPrompt(main: string, provers: string[], cheaper?: number):
   return `# Who proves
 
 The person chose a prover model for proofs: ${names}${price}. Proof runs use it, and you do not: \`start_proof\` ("single" for a routine lemma, "search" for a harder one) and \`discovery_start\` for several lemmas at once. You plan, state, read, compute and decide; the prover proves.
-- For a self-contained lemma, try a proof run first: write the statement in its own frozen file, \`check_statement\` it, then \`start_proof\` on it. The prover attempts it many times for little, and proved lemmas are offered to later runs.
-- Prove it yourself when that is clearly better: a lemma of one or two lines, finishing a near-miss a proof run returned, or a lemma that leans on much of this project's own context. When your own attempts fail twice, hand it to a proof run rather than trying again by hand.`;
+- Every lemma goes to a proof run first: write the statement in its own frozen file, \`check_statement\` it, then \`start_proof\` on it. The prover attempts it many times for little, and proved lemmas are offered to later runs.
+- Mack holds back a hand-written proof longer than a few lines of a lemma that has not had a proof run yet. Prove by hand only a lemma of a few lines, or one a proof run failed on (finishing its near-miss, or with the project's context it lacked).`;
 }
 
 export const PROVER_NUDGE =

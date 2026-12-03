@@ -27,6 +27,11 @@ export type ExecutorContext = {
   policy: Partial<Record<string, ApprovalPolicy>>;
   /** Ask the person about one exact call; resolves true when approved. */
   ask: (call: ToolCall) => Promise<boolean>;
+  /**
+   * Proofs go to the prover first: set when a prover model is set apart from the main one. `ran` says whether a proof
+   * run was started on a frozen file in this chat; `mark` records one.
+   */
+  proverFirst?: { ran: (path: string) => boolean; mark: (path: string) => void };
   /** Start a proof run on a frozen file; resolves with a description of its outcome. */
   startProof?: (problem: string, mode: "single" | "decompose" | "research" | "search", path: string) => Promise<string>;
   /** What only a chat session has: its reminders, background jobs, sub-agents, and whether its model reads images. */
@@ -92,9 +97,12 @@ async function run(call: ToolCall, c: ExecutorContext): Promise<string> {
       return truncate(await readProjectFile(c.root, str(a.path, "path"), num(a.offset), num(a.limit)));
     case "search_files":
       return searchFiles(c.root, str(a.pattern, "pattern"), typeof a.path === "string" && a.path ? a.path : ".");
-    case "write_file":
+    case "write_file": {
       if (typeof a.content !== "string") throw new Error("`content` must be a string");
+      const held = await proverGate(c, str(a.path, "path"), a.content);
+      if (held) throw new Error(held);
       return writeProjectFile(c.root, str(a.path, "path"), a.content);
+    }
     case "check_lean": {
       if (!c.lean) throw new Error("Lean is not installed; set it up in Setup");
       const source = typeof a.source === "string" && a.source ? a.source : await readFile(await confine(c.root, str(a.path, "path or source")), "utf8");
@@ -124,6 +132,7 @@ async function run(call: ToolCall, c: ExecutorContext): Promise<string> {
       if (!c.startProof) throw new Error("proof runs are not available here");
       const path = str(a.path, "path");
       const problem = await readFile(await confine(c.root, path), "utf8");
+      c.proverFirst?.mark(path.replace(/\\/g, "/").replace(/^\.\//, ""));
       return c.startProof(problem, a.mode === "single" ? "single" : a.mode === "decompose" ? "decompose" : a.mode === "research" ? "research" : "search", path.replace(/\\/g, "/").replace(/^\.\//, ""));
     }
     case "remove_file": {
@@ -214,6 +223,30 @@ export async function verifyFiles(root: string, statementPath: string, proofPath
 }
 
 /** Run one call, through the guard when it is protected. Never throws: a failure is an outcome. */
+/** Proof lines a model may write by hand for a lemma no proof run has had yet. */
+export const HAND_PROOF_LINES = 8;
+
+/**
+ * Holds back a long hand-written proof of a frozen lemma no proof run has had yet in this chat, when a prover model
+ * is set: the candidate proof of `X.lean` is written to `.mack/scratch/X.lean`, so that is where it is caught. Says
+ * why, or nothing when the write may go ahead.
+ */
+export async function proverGate(c: ExecutorContext, path: string, content: string): Promise<string | undefined> {
+  if (!c.proverFirst) return undefined;
+  const m = /^\.mack\/scratch\/(.+\.lean)$/.exec(path.replace(/\\/g, "/").replace(/^\.\//, ""));
+  if (!m || c.proverFirst.ran(m[1])) return undefined;
+  let statement: string;
+  try {
+    statement = await readFile(await confine(c.root, m[1]), "utf8");
+  } catch {
+    return undefined;
+  }
+  if (!/\bsorry\b/.test(statement)) return undefined;
+  const lines = (t: string) => t.split("\n").filter((l) => l.trim()).length;
+  if (lines(content) - lines(statement) <= HAND_PROOF_LINES) return undefined;
+  return `Not written: proofs go to the prover model first, and \`${m[1]}\` has not had a proof run in this chat. Call \`start_proof\` on \`${m[1]}\` ("search" for a hard lemma, "single" for a routine one). Write a proof by hand only after a proof run on it failed, or when it takes at most ${HAND_PROOF_LINES} lines.`;
+}
+
 export async function execute(call: ToolCall, c: ExecutorContext): Promise<ToolOutcome> {
   const spec = toolSpecs(undefined, c.ownTools?.()).find((t) => t.name === call.name);
   const prot = !!spec?.protected;
