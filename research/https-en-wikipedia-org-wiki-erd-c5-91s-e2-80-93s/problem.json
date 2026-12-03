@@ -1,0 +1,6 @@
+{
+  "slug": "https-en-wikipedia-org-wiki-erd-c5-91s-e2-80-93s",
+  "title": "https en wikipedia org wiki Erd%C5%91s%E2%80%93S",
+  "goal": "Investigate whether every fraction 4/n (for whole numbers n >= 2) equals a sum of three positive unit fractions 1/x + 1/y + 1/z, state the conjecture in Lean, and formally prove its core reductions, Mordell–Schinzel obstructions, bounded cases up to n = 100,000, finiteness/decidability bounds, signed relaxation, and the Elsholtz–Tao prime parametrization.",
+  "by": "JorgeOchoaReyes"
+}

@@ -1,0 +1,1905 @@
+% Written with Mack (gemini-4-carbon) on 2026-11-29. The appendix is Mack's own, from the proofs Lean accepted.
+% Compile with XeLaTeX, LuaLaTeX or Tectonic (best for Lean's symbols), or pdfLaTeX.
+\documentclass[11pt]{article}
+\usepackage{iftex}
+\ifPDFTeX
+  \usepackage[utf8]{inputenc}
+  \usepackage[T1]{fontenc}
+  \usepackage{newunicodechar}
+  \newunicodechar{ℕ}{\ensuremath{\mathbb{N}}}
+  \newunicodechar{ℤ}{\ensuremath{\mathbb{Z}}}
+  \newunicodechar{ℚ}{\ensuremath{\mathbb{Q}}}
+  \newunicodechar{ℝ}{\ensuremath{\mathbb{R}}}
+  \newunicodechar{ℂ}{\ensuremath{\mathbb{C}}}
+  \newunicodechar{→}{\ensuremath{\to}}
+  \newunicodechar{←}{\ensuremath{\leftarrow}}
+  \newunicodechar{↔}{\ensuremath{\leftrightarrow}}
+  \newunicodechar{∀}{\ensuremath{\forall}}
+  \newunicodechar{∃}{\ensuremath{\exists}}
+  \newunicodechar{¬}{\ensuremath{\neg}}
+  \newunicodechar{∧}{\ensuremath{\wedge}}
+  \newunicodechar{∨}{\ensuremath{\vee}}
+  \newunicodechar{≤}{\ensuremath{\le}}
+  \newunicodechar{≥}{\ensuremath{\ge}}
+  \newunicodechar{≠}{\ensuremath{\ne}}
+  \newunicodechar{∣}{\ensuremath{\mid}}
+  \newunicodechar{∑}{\ensuremath{\sum}}
+  \newunicodechar{∏}{\ensuremath{\prod}}
+  \newunicodechar{λ}{\ensuremath{\lambda}}
+  \newunicodechar{σ}{\ensuremath{\sigma}}
+  \newunicodechar{φ}{\ensuremath{\varphi}}
+  \newunicodechar{⟨}{\ensuremath{\langle}}
+  \newunicodechar{⟩}{\ensuremath{\rangle}}
+  \newunicodechar{·}{\ensuremath{\cdot}}
+  \newunicodechar{∈}{\ensuremath{\in}}
+  \newunicodechar{∉}{\ensuremath{\notin}}
+  \newunicodechar{⊆}{\ensuremath{\subseteq}}
+  \newunicodechar{∘}{\ensuremath{\circ}}
+  \newunicodechar{≡}{\ensuremath{\equiv}}
+  \newunicodechar{⁻}{\ensuremath{^{-}}}
+  \newunicodechar{¹}{\ensuremath{^1}}
+  \newunicodechar{²}{\ensuremath{^2}}
+  \newunicodechar{↑}{\ensuremath{\uparrow}}
+  \newunicodechar{×}{\ensuremath{\times}}
+\else
+  \usepackage{fontspec}
+  \IfFontExistsTF{DejaVu Sans Mono}{\setmonofont{DejaVu Sans Mono}[Scale=0.9]}{}
+\fi
+\usepackage{amsmath,amssymb,amsthm}
+\usepackage{fvextra}
+\usepackage[margin=1in]{geometry}
+\usepackage{hyperref}
+\newtheorem{theorem}{Theorem}[section]
+\newtheorem{lemma}[theorem]{Lemma}
+\newtheorem{proposition}[theorem]{Proposition}
+\newtheorem{corollary}[theorem]{Corollary}
+\theoremstyle{definition}
+\newtheorem{definition}[theorem]{Definition}
+\newtheorem{conjecture}[theorem]{Conjecture}
+\theoremstyle{remark}
+\newtheorem{remark}[theorem]{Remark}
+
+\title{Formal Verification of Core Reductions, Mordell's Covering, and the Odd-Square Obstruction for the Erd\H{o}s--Straus Conjecture}
+\author{Written with Mack\\\small Every theorem was checked by Lean~4 with Mathlib; see Appendix~\ref{app:lean}.}
+\date{2026-11-29}
+
+\begin{document}
+\maketitle
+\begin{abstract}
+The Erd\H{o}s--Straus conjecture asserts that for every integer $n \ge 2$, the fraction $4/n$ can be written as a sum of three positive unit fractions $1/x + 1/y + 1/z$. While the general conjecture remains a famous open problem in number theory, its structural reductions, congruence coverings, and algebraic obstructions are amenable to complete formalization. In this paper, we present eight theorems formally verified in Lean 4 with Mathlib: the Diophantine and divisor-scaling equivalences, the equivalence with strictly increasing denominators for $n \ge 3$, the unbounded and bounded prime reductions, parametric coverings modulo $24$, $5$, and $7$ culminating in Mordell's modulo-$840$ theorem, bounded verification for all $2 \le n \le 10{,}000$, and the Mordell--Elsholtz--Tao odd-square obstruction via Jacobi symbols and quadratic reciprocity.
+\end{abstract}
+
+\section{Introduction}
+
+Formulated in 1948 by Paul Erd\H{o}s and Ernst G.\ Straus, the Erd\H{o}s--Straus conjecture is one of the central open problems concerning Egyptian fractions (\url{https://en.wikipedia.org/wiki/Erd%C5%91s%E2%80%93Straus_conjecture}, \url{https://www.erdosproblems.com/242}, \url{https://raw.githubusercontent.com/google-deepmind/formal-conjectures/main/FormalConjectures/ErdosProblems/242.lean}).
+
+\begin{conjecture}[Erd\H{o}s--Straus, 1948]
+For every integer $n \ge 2$, there exist positive integers $x, y, z$ such that
+\begin{equation}\label{eq:es}
+\frac{4}{n} = \frac{1}{x} + \frac{1}{y} + \frac{1}{z}.
+\end{equation}
+\end{conjecture}
+
+The full conjecture remains open. Extensive computational searches have verified it up to $10^{17}$ and beyond (\url{https://arxiv.org/abs/1908.02526}, \url{https://en.wikipedia.org/wiki/Erd%C5%91s%E2%80%93Straus_conjecture}; see also \url{https://oeis.org/A073101} for solution counts), and analytic methods establish that the set of counterexamples, if non-empty, has natural density zero (\url{https://arxiv.org/abs/1108.1980}, \url{https://terrytao.wordpress.com/2011/07/07/on-the-number-of-solutions-to-4p-1n_1-1n_2-1n_3/}). A classical line of attack covers arithmetic progressions of $n$ by explicit rational or polynomial formulas for $(x,y,z)$. Mordell proved that explicit parametric identities resolve every residue class modulo $840$ except the six classes $\{1, 11^2, 13^2, 17^2, 19^2, 23^2\}$ consisting of coprime squares (\url{https://en.wikipedia.org/wiki/Erd%C5%91s%E2%80%93Straus_conjecture}). This barrier is not accidental: because every solution for an odd prime $p$ falls into one of two divisibility patterns (Type~I or Type~II), whereas no odd perfect square $m^2$ admits a solution of either type (\url{https://arxiv.org/abs/1108.1980}), any residue class containing odd squares resists uniform Type~I/II polynomial identities, a phenomenon further sharpened by Schinzel's theorem on polynomial coverings (\url{https://en.wikipedia.org/wiki/Erd%C5%91s%E2%80%93Straus_conjecture}).
+
+In this note we report on the complete formal verification in Lean~4 (using the Mathlib library) of eight foundational results on the Erd\H{o}s--Straus problem:
+\begin{enumerate}
+\item Diophantine clearing of denominators and divisor scaling (Theorem~\ref{lean:erdosStraus_basic});
+\item Equivalence between arbitrary positive denominators and strictly increasing denominators $1 \le x < y < z$ for all $n \ge 3$, with failure at $n = 2$ (Theorem~\ref{lean:erdosStrausSol_iff_distinct});
+\item Unbounded and bounded reductions of the conjecture to prime denominators (Theorem~\ref{lean:erdosStraus_prime_reduction});
+\item Explicit parametric coverings modulo $24$ (Theorem~\ref{lean:erdosStraus_mod24}), modulo $5$ and $7$ (Theorem~\ref{lean:erdosStraus_mod5_and_7}), and Mordell's theorem modulo $840$ (Theorem~\ref{lean:erdosStraus_mordell840});
+\item Complete verification for all $2 \le n \le 10{,}000$, including distinct denominators for $3 \le n \le 10{,}000$ (Theorem~\ref{lean:erdosStraus_le_10000});
+\item Classification of odd-prime solutions into Type~I and Type~II and the non-existence of Type~I and Type~II solutions for odd squares $n = m^2$ (Theorem~\ref{lean:erdosStraus_odd_square_obstruction}).
+\end{enumerate}
+
+The complete Lean~4 source code for these definitions and proofs appears in Appendix~\ref{app:lean}. Extensions beyond the scope of the verified results here---such as formalizing Schinzel's polynomial non-covering theorem or pushing the bounded check to $100{,}000$---remain future formalization targets, and the general conjecture itself remains open.
+
+\section{Foundational Equivalences and Reductions}
+
+We work over the natural numbers $\mathbb{N} = \{0, 1, 2, \dots\}$, casting to $\mathbb{Q}$ when forming unit fractions.
+
+\begin{definition}
+For $n \in \mathbb{N}$, we say that $n$ admits an \emph{Erd\H{o}s--Straus solution}, written $\mathrm{ErdosStrausSol}(n)$, if there exist $x, y, z \in \mathbb{N}$ with $x > 0$, $y > 0$, $z > 0$ such that
+\[
+\frac{4}{n} = \frac{1}{x} + \frac{1}{y} + \frac{1}{z} \quad \text{in } \mathbb{Q}.
+\]
+We say that $n$ admits a \emph{distinct Erd\H{o}s--Straus solution}, written $\mathrm{ErdosStrausDistinctSol}(n)$, if there exist $x, y, z \in \mathbb{N}$ with $1 \le x < y < z$ satisfying the same rational equality.
+\end{definition}
+
+\begin{theorem}[Diophantine Equivalence and Scaling] (Lean: \texttt{erdosStraus\_basic})\label{lean:erdosStraus_basic}
+Let $n \in \mathbb{N}$ with $n > 0$.
+\begin{enumerate}
+\item $\mathrm{ErdosStrausSol}(n)$ holds if and only if there exist $x, y, z \in \mathbb{N}$ with $x, y, z > 0$ such that
+\[
+4xyz = n(xy + xz + yz).
+\]
+\item For every $d \in \mathbb{N}$, if $d \mid n$ and $\mathrm{ErdosStrausSol}(d)$ holds, then $\mathrm{ErdosStrausSol}(n)$ holds.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+First, fix $n, x, y, z > 0$. Since positive natural numbers cast to non-zero rational numbers, clearing denominators in $\mathbb{Q}$ shows that $\frac{4}{n} = \frac{1}{x} + \frac{1}{y} + \frac{1}{z}$ is equivalent over $\mathbb{Q}$ to $4xyz = n(xy + xz + yz)$, and casting between $\mathbb{N}$ and $\mathbb{Q}$ preserves equality in both directions. Applying this equivalence inside the existential quantifiers proves~(1).
+
+For~(2), suppose $n = dk$ and $(x, y, z)$ is a solution for $d$. Because $n > 0$, neither $d$ nor $k$ can be $0$, so $d > 0$ and $k > 0$. By the Diophantine equivalence for $d$, we have $4xyz = d(xy + xz + yz)$. Setting $(x', y', z') = (kx, ky, kz)$, positivity of $k, x, y, z$ implies $kx, ky, kz > 0$, and in $\mathbb{N}$ we compute
+\[
+4(kx)(ky)(kz) = k^3(4xyz) = k^3 d(xy + xz + yz) = dk\big((kx)(ky) + (kx)(kz) + (ky)(kz)\big).
+\]
+By the Diophantine equivalence for $n = dk$, $(kx, ky, kz)$ is an Erd\H{o}s--Straus solution for $n$.
+\end{proof}
+
+In Egyptian fraction problems one ordinarily requires distinct denominators. Aside from the trivial case $n = 2$ (where $4/2 = 2 = 1/1 + 1/2 + 1/2$), duplicate denominators can always be eliminated.
+
+\begin{theorem}[Distinct Denominators] (Lean: \texttt{erdosStrausSol\_iff\_distinct})\label{lean:erdosStrausSol_iff_distinct}
+The integer $n = 2$ admits no distinct Erd\H{o}s--Straus solution: $\neg\,\mathrm{ErdosStrausDistinctSol}(2)$. Moreover, for every $n \ge 3$,
+\[
+\mathrm{ErdosStrausSol}(n) \iff \mathrm{ErdosStrausDistinctSol}(n).
+\]
+\end{theorem}
+
+\begin{proof}
+First suppose $1 \le x < y < z$ gives $\frac{4}{2} = \frac{1}{x} + \frac{1}{y} + \frac{1}{z}$. Then $x \ge 1$, $y \ge 2$, and $z \ge 3$, so monotonicity of reciprocals gives $\frac{1}{x} \le 1$, $\frac{1}{y} \le \frac{1}{2}$, and $\frac{1}{z} \le \frac{1}{3}$, contradicting $\frac{1}{x} + \frac{1}{y} + \frac{1}{z} = 2$ since $1 + \frac{1}{2} + \frac{1}{3} < 2$.
+
+Now fix $n \ge 3$. Any distinct solution has $1 \le x < y < z$, hence $x, y, z > 0$, giving the reverse implication immediately. Conversely, let $(a, b, c)$ be any positive solution to $\frac{4}{n} = \frac{1}{a} + \frac{1}{b} + \frac{1}{c}$. Note first that whenever three positive denominators are pairwise distinct, trichotomy of the order on $\mathbb{N}$ sorts them into strictly increasing order while preserving the sum by commutativity. We now perform a case split on equalities among $a, b, c$:
+\begin{itemize}
+\item \emph{All three equal ($a = b = c$).} Clearing denominators yields $4a = 3n$. Hence $4 \mid n$; writing $n = 4m$ with $m \ge 1$ (as $n \ge 3$), the triple $(2m, 3m, 6m)$ satisfies $1 \le 2m < 3m < 6m$ and $\frac{1}{2m} + \frac{1}{3m} + \frac{1}{6m} = \frac{1}{m} = \frac{4}{4m}$.
+\item \emph{Exactly two equal.} Up to reordering the sum, we have $\frac{4}{n} = \frac{1}{u} + \frac{2}{v}$ with $u, v > 0$ and $u \ne v$, together with $n \ge 3$. We split on the parity of $v$:
+\begin{itemize}
+\item If $v = 2r$ is even, then $r > 0$ and $\frac{4}{n} = \frac{1}{u} + \frac{1}{r}$. If $u = r$, clearing denominators gives $4u = 2n$, so $n = 2u$; since $n \ge 3$, we have $u \ge 2$, and splitting $\frac{1}{u} = \frac{1}{u+1} + \frac{1}{u(u+1)}$ produces the strictly increasing triple $(u, u+1, u(u+1))$. If $u \ne r$, let $\min(u, r) = a' < b' = \max(u, r)$; then $1 \le a' < b'$ (so $b' \ge 2$) with $\frac{4}{n} = \frac{1}{a'} + \frac{1}{b'}$, and splitting $\frac{1}{b'} = \frac{1}{b'+1} + \frac{1}{b'(b'+1)}$ yields $1 \le a' < b' + 1 < b'(b'+1)$.
+\item If $v = 2r + 1$ is odd, we first observe $r \ge 1$: if $r = 0$, clearing denominators in $\frac{4}{n} = \frac{1}{u} + 2$ gives $4u = n(1 + 2u)$, impossible for $n \ge 3$ and $u \ge 1$. Using the identity
+\[
+\frac{2}{2r+1} = \frac{1}{r+1} + \frac{1}{(r+1)(2r+1)},
+\]
+we obtain positive denominators $u$, $r+1$, and $(r+1)(2r+1)$. Since $r \ge 1$, we have $r + 1 < (r+1)(2r+1)$. It remains to check $u \ne r+1$ and $u \ne (r+1)(2r+1)$. If $u = r+1$, clearing denominators in $\frac{4}{n} = \frac{1}{r+1} + \frac{2}{2r+1}$ yields $4(r+1)(2r+1) = n(4r+3)$ in $\mathbb{Z}$; since $(4r+3)\big((4r+3) - 2n\big) = (4r+3)^2 - 2\cdot 4(r+1)(2r+1) = 1$, we obtain $(4r+3) \mid 1$, impossible for $r \ge 1$. Similarly, if $u = (r+1)(2r+1)$, clearing denominators gives $4(r+1)(2r+1) = n(2r+3)$, and the combination $(2r+3)(n - 4r) = 4(r+1)(2r+1) - 4r(2r+3) = 4$ implies $(2r+3) \mid 4$, contradicting $2r+3 \ge 5$. Thus the three denominators are pairwise distinct and sort to a strictly increasing solution.
+\end{itemize}
+\item \emph{Pairwise distinct.} Sorting $(a, b, c)$ directly yields $\mathrm{ErdosStrausDistinctSol}(n)$.
+\end{itemize}
+\end{proof}
+
+\begin{theorem}[Prime Reduction] (Lean: \texttt{erdosStraus\_prime\_reduction})\label{lean:erdosStraus_prime_reduction}
+\begin{enumerate}
+\item Every prime $p$ satisfies $\mathrm{ErdosStrausSol}(p)$ if and only if every integer $n \ge 2$ satisfies $\mathrm{ErdosStrausSol}(n)$.
+\item For every bound $N \in \mathbb{N}$, every prime $p \le N$ satisfies $\mathrm{ErdosStrausSol}(p)$ if and only if every integer $n$ with $2 \le n \le N$ satisfies $\mathrm{ErdosStrausSol}(n)$.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+First note that if $d \mid n$ with $n > 0$ and $\mathrm{ErdosStrausSol}(d)$ holds, writing $n = dk$ gives $d, k > 0$ and $\frac{4}{dk} = \frac{1}{k} \cdot \frac{4}{d} = \frac{1}{kx} + \frac{1}{ky} + \frac{1}{kz}$, scaling the solution from $d$ to $n$.
+
+In~(1), if every $n \ge 2$ has a solution, then every prime $p$ does since $p \ge 2$. Conversely, if every prime has a solution and $n \ge 2$, let $p = \mathrm{minFac}(n)$ be the smallest prime factor of $n$ (Mathlib's \texttt{Nat.minFac}). Because $n \ge 2 \ne 1$, $p$ is prime and $p \mid n$, so scaling the solution for $p$ gives one for $n$.
+
+In~(2), the reverse implication again uses $p \ge 2$ for primes $p \le N$. For the forward implication, if $2 \le n \le N$, then $p = \mathrm{minFac}(n)$ is prime, divides $n$, and satisfies $p \le n \le N$, so the hypothesis applies to $p$ and scales to $n$.
+\end{proof}
+
+\section{Parametric Coverings and Mordell's Modulo-840 Theorem}
+
+To construct solutions across entire congruence classes, it suffices by Theorem~\ref{lean:erdosStraus_basic}(1) to exhibit positive natural numbers $x, y, z$ satisfying the polynomial identity $4xyz = n(xy + xz + yz)$.
+
+\begin{theorem}[Modulo-24 Covering] (Lean: \texttt{erdosStraus\_mod24})\label{lean:erdosStraus_mod24}
+For every integer $n \ge 2$ with $n \not\equiv 1 \pmod{24}$, $\mathrm{ErdosStrausSol}(n)$ holds.
+\end{theorem}
+
+\begin{proof}
+We cascade through five residue cases, verifying positivity by linear arithmetic and the cleared-denominator polynomial identity $4xyz = n(xy + xz + yz)$ by ring normalization in each case:
+\begin{enumerate}
+\item If $n \equiv 0 \pmod 2$, write $n = 2k$ ($k \ge 1$) and take $(x, y, z) = (k, 2k, 2k)$.
+\item Otherwise $n$ is odd. If $n \equiv 0 \pmod 3$, write $n = 3k$ ($k \ge 1$) and take $(x, y, z) = (k, 4k, 12k)$.
+\item Otherwise, if $n \equiv 2 \pmod 3$, write $n = 3k + 2$ and take $(x, y, z) = (n, k+1, n(k+1))$.
+\item Otherwise $n \equiv 1 \pmod 3$ and $n$ is odd. If $n \equiv 3 \pmod 4$, write $n = 4k + 3$ and take $(x, y, z) = (k+1, 2n(k+1), 2n(k+1))$.
+\item In the remaining case, $n$ is odd, $n \not\equiv 3 \pmod 4$ (so $n \equiv 1 \pmod 4$), $n \equiv 1 \pmod 3$, and $n \not\equiv 1 \pmod{24}$, which forces $n \equiv 5 \pmod 8$. Write $n = 8k + 5$ and take $(x, y, z) = (2(k+1), n(k+1), 2n(k+1))$.
+\end{enumerate}
+\end{proof}
+
+\begin{theorem}[Modulo-5 and Modulo-7 Coverings] (Lean: \texttt{erdosStraus\_mod5\_and\_7})\label{lean:erdosStraus_mod5_and_7}
+Let $n \ge 2$.
+\begin{enumerate}
+\item If $n \equiv 0 \pmod 5$, then $\mathrm{ErdosStrausSol}(n)$ holds.
+\item If $n \equiv 0 \pmod 7$, then $\mathrm{ErdosStrausSol}(n)$ holds.
+\item Suppose $n \equiv 1 \pmod{24}$. If either $n \bmod 5 \notin \{1, 4\}$ or $n \bmod 7 \notin \{1, 2, 4\}$, then $\mathrm{ErdosStrausSol}(n)$ holds.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+For~(1), write $n = 5k$ ($k \ge 1$) and take $(x, y, z) = (2k, 5k, 10k)$. For~(2), write $n = 7k$ ($k \ge 1$) and take $(x, y, z) = (3k, 6k, 14k)$. Both satisfy $4xyz = n(xy + xz + yz)$ identically.
+
+For~(3), assume $n \equiv 1 \pmod{24}$.
+\begin{itemize}
+\item Suppose first that $n \bmod 5 \notin \{1, 4\}$. If $n \equiv 0 \pmod 5$, part~(1) applies. If $n \equiv 2 \pmod 5$, combining with $n \equiv 1 \pmod{12}$ gives $n = 60t + 37$; setting $x = 15t + 10$ and $B = 60t^2 + 77t + 25$, the triple $(x, 5B, xnB)$ consists of positive integers satisfying $4xyz = n(xy + xz + yz)$. Otherwise $n \equiv 3 \pmod 5$, which together with $n \equiv 1 \pmod 8$ gives $n = 40t + 33$; here $(10(t+1), 5(t+1)n, 2(t+1)n)$ satisfies the polynomial identity.
+\item Suppose instead that $n \bmod 7 \notin \{1, 2, 4\}$. If $n \equiv 0 \pmod 7$, part~(2) applies. If $n \equiv 3 \pmod 7$, combining with $n \equiv 1 \pmod 4$ gives $n = 28t + 17$, resolved by $(7t+6, (t+1)n, (7t+6)(t+1)n)$. If $n \equiv 5 \pmod 7$, combining with $n \equiv 1 \pmod{24}$ gives $n = 168t + 145$, resolved by $(42(t+1), 21(t+1)n, 2(t+1)n)$. Otherwise $n \equiv 6 \pmod 7$, which with $n \equiv 1 \pmod 8$ gives $n = 56t + 41$, resolved by $(14(t+1), 14(t+1)n, (t+1)n)$.
+\end{itemize}
+\end{proof}
+
+\begin{theorem}[Mordell's Modulo-840 Theorem] (Lean: \texttt{erdosStraus\_mordell840})\label{lean:erdosStraus_mordell840}
+For every integer $n \ge 2$, if
+\[
+n \bmod 840 \notin \{1, 121, 169, 289, 361, 529\},
+\]
+then $\mathrm{ErdosStrausSol}(n)$ holds.
+\end{theorem}
+
+\begin{proof}
+If $n \not\equiv 1 \pmod{24}$, the modulo-$24$ parametric formulas of Theorem~\ref{lean:erdosStraus_mod24} produce a solution. Assume now that $n \equiv 1 \pmod{24}$. If $n \bmod 5 \in \{0, 2, 3\}$ or $n \bmod 7 \in \{0, 3, 5, 6\}$, the explicit parametric formulas of Theorem~\ref{lean:erdosStraus_mod5_and_7} produce a solution.
+
+In the remaining branch, $n \equiv 1 \pmod{24}$, $n \bmod 5 \in \{1, 4\}$, and $n \bmod 7 \in \{1, 2, 4\}$. Let $r = n \bmod 840$, so $r < 840$. Since $24$, $5$, and $7$ all divide $840$, $r$ inherits $r \equiv 1 \pmod{24}$, $r \bmod 5 \in \{1, 4\}$, and $r \bmod 7 \in \{1, 2, 4\}$. Writing $r = 24q + 1$ with $0 \le q < 35$, finite evaluation over the $35$ values of $q$ checks that the only values of $24q + 1$ whose residues modulo $5$ lie in $\{1, 4\}$ and modulo $7$ lie in $\{1, 2, 4\}$ are $\{1, 121, 169, 289, 361, 529\}$ (that is, $1^2, 11^2, 13^2, 17^2, 19^2, 23^2$). This contradicts the hypothesis on $n \bmod 840$.
+\end{proof}
+
+\section{Bounded Verification up to $10{,}000$}
+
+Combining Mordell's modulo-$840$ filter, divisor scaling, and explicit numerical witnesses settles all $n \le 10{,}000$.
+
+\begin{theorem}[Bounded Verification up to $10{,}000$] (Lean: \texttt{erdosStraus\_le\_10000})\label{lean:erdosStraus_le_10000}
+\begin{enumerate}
+\item For every integer $n$ with $2 \le n \le 10{,}000$, $\mathrm{ErdosStrausSol}(n)$ holds.
+\item For every integer $n$ with $3 \le n \le 10{,}000$, $\mathrm{ErdosStrausDistinctSol}(n)$ holds.
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+Part~(2) follows immediately from part~(1) by the constructive conversion from arbitrary positive denominators to strictly increasing denominators for $n \ge 3$ established in the proof of Theorem~\ref{lean:erdosStrausSol_iff_distinct}.
+
+For part~(1), let $2 \le n \le 10{,}000$. If $n \bmod 840 \notin \{1, 121, 169, 289, 361, 529\}$, then Mordell's theorem (Theorem~\ref{lean:erdosStraus_mordell840}) gives $\mathrm{ErdosStrausSol}(n)$. Otherwise, write $n = 840q + r$ with $0 \le q \le 11$ (since $n \le 10{,}000 < 840 \cdot 12$) and $r \in \{1, 121, 169, 289, 361, 529\}$. Excluding $(q, r) = (0, 1)$ because $n \ge 2$, there remain $12 \times 6 - 1 = 71$ individual integers $n$. Each of these $71$ integers is resolved in one of two ways:
+\begin{itemize}
+\item For the $44$ composite values among them (such as $121 = 11^2$, $841 = 29^2$, $1969 = 11 \cdot 179$, up to $9529 = 13 \cdot 733$), we exhibit a divisor $d \mid n$ with $2 \le d \le 100$. Since every element of $\{121, 169, 289, 361, 529\}$ exceeds $100$ and $d \ge 2$, we automatically have $d \bmod 840 = d \notin \{1, 121, 169, 289, 361, 529\}$; thus Mordell's theorem solves $d$, and divisor scaling gives $\mathrm{ErdosStrausSol}(n)$.
+\item For the remaining $27$ values (the primes in the six Mordell residue classes up to $10{,}000$, starting with $n = 1009$ via $(253, 85096, 1974822872)$ and ending with $n = 9769$ via $(2444, 3410784, 1566037598112)$), we supply explicit positive triples $(x, y, z)$ and verify $4xyz = n(xy + xz + yz)$ by integer arithmetic.
+\end{itemize}
+\end{proof}
+
+\section{The Odd-Square Obstruction}
+
+Why did Mordell's congruence covering stop precisely at coprime square residues? Following Mordell and the classification highlighted by Elsholtz and Tao (\url{https://arxiv.org/abs/1108.1980}), we distinguish solutions according to how $n$ divides the denominators.
+
+\begin{definition}
+Let $n, x, y, z \in \mathbb{N}$.
+\begin{itemize}
+\item $(x, y, z)$ is a \emph{Type~I solution} for $n$, written $\mathrm{IsTypeISol}(n, x, y, z)$, if $x, y, z > 0$, $\frac{4}{n} = \frac{1}{x} + \frac{1}{y} + \frac{1}{z}$, $\gcd(x, n) = 1$, $\gcd(y, n) = 1$, and $n \mid z$.
+\item $(x, y, z)$ is a \emph{Type~II solution} for $n$, written $\mathrm{IsTypeIISol}(n, x, y, z)$, if $x, y, z > 0$, $\frac{4}{n} = \frac{1}{x} + \frac{1}{y} + \frac{1}{z}$, $\gcd(x, n) = 1$, $n \mid y$, and $n \mid z$.
+\end{itemize}
+\end{definition}
+
+\begin{theorem}[Odd-Square Obstruction] (Lean: \texttt{erdosStraus\_odd\_square\_obstruction})\label{lean:erdosStraus_odd_square_obstruction}
+\begin{enumerate}
+\item For every odd prime $p$ and all positive integers $x, y, z$ satisfying $\frac{4}{p} = \frac{1}{x} + \frac{1}{y} + \frac{1}{z}$, some permutation of $(x, y, z)$ is either a Type~I solution or a Type~II solution for $p$:
+\[
+\big(\mathrm{IsTypeISol}(p, x, y, z) \lor \mathrm{IsTypeISol}(p, x, z, y) \lor \mathrm{IsTypeISol}(p, y, z, x)\big)
+\]
+\[
+\lor\; \big(\mathrm{IsTypeIISol}(p, x, y, z) \lor \mathrm{IsTypeIISol}(p, y, x, z) \lor \mathrm{IsTypeIISol}(p, z, x, y)\big).
+\]
+\item For every odd integer $m$ ($m \bmod 2 = 1$) and all $x, y, z \in \mathbb{N}$, there are no Type~I or Type~II solutions for $m^2$:
+\[
+\neg\,\mathrm{IsTypeISol}(m^2, x, y, z) \quad \text{and} \quad \neg\,\mathrm{IsTypeIISol}(m^2, x, y, z).
+\]
+\end{enumerate}
+\end{theorem}
+
+\begin{proof}
+\textbf{Part (1): Odd-prime classification.} Let $p \ne 2$ be prime and $x, y, z > 0$ satisfy $\frac{4}{p} = \frac{1}{x} + \frac{1}{y} + \frac{1}{z}$. Clearing denominators yields $4xyz = p(xy + xz + yz)$. Since $p$ is prime and $p \ne 2$, $p \nmid 4$; hence $p \mid 4xyz$ implies $p \mid xyz$, so $p$ divides at least one of $x, y, z$. On the other hand, $p$ cannot divide all three: if $x = px'$, $y = py'$, $z = pz'$ with $x', y', z' \ge 1$, then dividing $4xyz = p(xy + xz + yz)$ by $p^3$ (after noting $p$ would actually leave a factor on the left unless we compare powers---specifically, the Lean proof checks that if $4(x'y'z')p^3 = p \cdot p^2(x'y' + x'z' + y'z')$, cancelling $p^3 > 0$ gives $4x'y'z' = x'y' + x'z' + y'z'$), whereas $x'y', x'z', y'z' \le x'y'z'$ forces $x'y' + x'z' + y'z' \le 3x'y'z' < 4x'y'z'$, a contradiction. Since $p$ is prime, any denominator not divisible by $p$ is coprime to $p$. Splitting on whether $p$ divides each of $x, y, z$, exactly one or two of them are divisible by $p$, placing a permutation of $(x, y, z)$ into Type~I or Type~II.
+
+\textbf{Master Jacobi obstruction.} Both halves of part~(2) reduce to a single Diophantine contradiction. Suppose $t, c, M, N, A, B \in \mathbb{N}$ satisfy $t \bmod 2 = 1$, $c > 0$, $M > 0$, $A > 0$, $\gcd(A, t) = 1$, and
+\[
+A + t^2 = 4cN, \qquad AB = t^4 + 4cM^2.
+\]
+Because $t$ is odd, $t^2 \equiv 1 \pmod 8$. From $A + t^2 = 4cN$ we get $A \equiv 3 \pmod 4$ (so $A$ is odd), and moreover if $2 \mid c$ then $A + t^2 \equiv 0 \pmod 8$, forcing $A \equiv 7 \pmod 8$.
+\begin{itemize}
+\item \emph{Step 1 (Coprimality).} Since $\gcd(A, t) = 1$, we have $\gcd(t^2, A) = 1$. Also $\gcd(M, A) = 1$: any prime $p$ dividing both $M$ and $A$ divides $AB - 4cM^2 = t^4$, hence divides $t$, contradicting $\gcd(A, t) = 1$.
+\item \emph{Step 2 (Evaluating $\big(\frac{c}{A}\big) = -1$).} Modulo $A$, the equation $AB = t^4 + 4cM^2$ gives $(t^2)^2 \equiv -4cM^2 \pmod A$. Using multiplicativity and periodicity of the Jacobi symbol, together with $\gcd(t^2, A) = \gcd(M, A) = 1$ and $\big(\frac{-1}{A}\big) = -1$ (since $A \equiv 3 \pmod 4$), we obtain
+\[
+1 = \left(\frac{(t^2)^2}{A}\right) = \left(\frac{-4cM^2}{A}\right) = \left(\frac{-1}{A}\right)\left(\frac{4}{A}\right)\left(\frac{c}{A}\right)\left(\frac{M^2}{A}\right) = -\left(\frac{c}{A}\right),
+\]
+so $\big(\frac{c}{A}\big) = -1$.
+\item \emph{Step 3 (Evaluating $\big(\frac{c}{A}\big) = +1$ by quadratic reciprocity).} By strong induction on $c$, we strip all factors of $2$ from $c$ to obtain an odd divisor $c_0 \mid c$ with $c_0 > 0$ and $\big(\frac{c}{A}\big) = \big(\frac{c_0}{A}\big)$: whenever $c$ is even, we have $A \equiv 7 \pmod 8$, so $\big(\frac{2}{A}\big) = +1$ and $\big(\frac{c}{A}\big) = \big(\frac{c/2}{A}\big)$. Next, $\gcd(t, c_0) = 1$, because any prime dividing $t$ and $c_0$ divides $c$, hence divides $4cN - t^2 = A$, contradicting $\gcd(A, t) = 1$. Since $c_0 \mid c$ and $A + t^2 = 4cN$, we have $A \equiv -t^2 \pmod{c_0}$, so
+\[
+\left(\frac{A}{c_0}\right) = \left(\frac{-t^2}{c_0}\right) = \left(\frac{-1}{c_0}\right)\left(\frac{t^2}{c_0}\right) = \chi_4(c_0),
+\]
+where $\chi_4(c_0) = +1$ if $c_0 \equiv 1 \pmod 4$ and $-1$ if $c_0 \equiv 3 \pmod 4$. Applying quadratic reciprocity for the Jacobi symbol between $c_0$ and $A$ (recalling $A \equiv 3 \pmod 4$): if $c_0 \equiv 1 \pmod 4$, then $\big(\frac{c_0}{A}\big) = \big(\frac{A}{c_0}\big) = \chi_4(c_0) = 1$; if $c_0 \equiv 3 \pmod 4$, then $\big(\frac{c_0}{A}\big) = -\big(\frac{A}{c_0}\big) = -\chi_4(c_0) = -(-1) = 1$. In both cases $\big(\frac{c}{A}\big) = \big(\frac{c_0}{A}\big) = +1$, contradicting Step~2.
+\end{itemize}
+
+\textbf{Part (2a): No Type~I solutions for $m^2$.} Suppose $(x, y, z)$ is a Type~I solution for $m^2$ with $m$ odd, so $\gcd(x, m^2) = \gcd(y, m^2) = 1$ and $z = m^2 w$ ($w > 0$). Clearing denominators and cancelling $m^2 > 0$ gives
+\[
+4wxy = xy + m^2 w(x + y).
+\]
+Let $g = \gcd(x, y) > 0$, and write $x = gu$, $y = gv$ with $\gcd(u, v) = 1$. Cancelling $g$ gives $4wguv = guv + m^2 w(u + v)$, so $uv \mid m^2(u+v)w$. Because $u \mid x$ and $v \mid y$, both $u$ and $v$ are coprime to $m^2$; because $\gcd(u, v) = 1$, both $u$ and $v$ are also coprime to $u + v$. Hence $\gcd(uv, m^2(u+v)) = 1$, forcing $uv \mid w$. Write $w = cuv$ ($c > 0$) and cancel $uv$ to get
+\[
+4cguv = g + m^2 c(u + v).
+\]
+Since $g > 0$, we have $m^2(u+v) < 4guv$; setting $k = 4guv - m^2(u+v) > 0$, the equation rearranges to $g = ck$. Substituting $g = ck$ and cancelling $c$ yields
+\[
+4ckuv = k + m^2(u + v).
+\]
+From this, $m^2 < 4cku$ and $m^2 < 4ckv$. Define $A = 4cku - m^2 > 0$ and $B = 4ckv - m^2 > 0$. Then $A + m^2 = 4c(ku)$, and multiplying $4ckuv = k + m^2(u+v)$ by $4ck$ gives
+\[
+AB = (4cku - m^2)(4ckv - m^2) = m^4 + 4ck^2.
+\]
+Finally, since $4cku = 4x$ and both $4$ and $x$ are coprime to the odd integer $m$, $\gcd(4cku, m) = 1$, whence any prime dividing both $A$ and $m$ would divide $A + m^2 = 4cku$ and $m$, a contradiction; thus $\gcd(A, m) = 1$. Applying the master Jacobi obstruction with $t = m$, $M = k$, and $N = ku$ yields a contradiction.
+
+\textbf{Part (2b): No Type~II solutions for $m^2$.} Suppose $(x, y, z)$ is a Type~II solution for $m^2$ with $m$ odd, so $\gcd(x, m^2) = 1$, $y = m^2 y'$, and $z = m^2 z'$ ($y', z' > 0$). Clearing denominators and cancelling $m^4 > 0$ gives
+\[
+4xy'z' = x(y' + z') + m^2 y'z'.
+\]
+Let $g = \gcd(y', z') > 0$ and write $y' = ga$, $z' = gb$ with $\gcd(a, b) = 1$. Cancelling $g$ gives $4xgab = x(a+b) + m^2 gab$. Here $m^2 < 4x$ and $ab \mid (a+b)x$; since $\gcd(a, b) = 1$ implies $\gcd(ab, a+b) = 1$, we obtain $ab \mid x$. Writing $x = cab$ ($c > 0$) and cancelling $ab$ gives
+\[
+4cgab = c(a + b) + m^2 g.
+\]
+Thus $c \mid m^2 g$. Since $c \mid x$ and $\gcd(x, m^2) = 1$, we have $\gcd(c, m^2) = 1$, so $c \mid g$. Writing $g = ck$ ($k > 0$) and cancelling $c$ yields
+\[
+4ckab = a + b + m^2 k.
+\]
+Hence $1 < 4cka$ and $1 < 4ckb$. Setting $A = 4cka - 1 > 0$ and $B = 4ckb - 1 > 0$, we have $A + 1^2 = 4c(ka)$, $\gcd(A, 1) = 1$, and multiplying $4ckab = a + b + m^2 k$ by $4ck$ gives
+\[
+AB = (4cka - 1)(4ckb - 1) = 1^4 + 4c(mk)^2.
+\]
+Applying the master Jacobi obstruction with $t = 1$, $M = mk$, and $N = ka$ yields a contradiction.
+\end{proof}
+
+\begin{remark}
+Theorem~\ref{lean:erdosStraus_odd_square_obstruction} does not contradict the Erd\H{o}s--Straus conjecture for odd squares: composite odd squares $n = m^2$ with $m \ge 3$ obtain solutions by scaling a solution for any prime factor $p \mid m$ via Theorem~\ref{lean:erdosStraus_basic}(2), in which $p$ (rather than $m^2$ itself) governs the divisibility of $(x, y, z)$. Rather, Theorem~\ref{lean:erdosStraus_odd_square_obstruction} explains why no uniform Type~I or Type~II congruence identity can cover an arithmetic progression $q t + r$ whenever that progression contains odd squares---precisely the six coprime square classes $\{1, 121, 169, 289, 361, 529\}$ left open by Theorem~\ref{lean:erdosStraus_mordell840} (\url{https://arxiv.org/abs/1108.1980}, \url{https://en.wikipedia.org/wiki/Erd%C5%91s%E2%80%93Straus_conjecture}).
+\end{remark}
+
+\appendix
+\section{The Lean proofs}\label{app:lean}
+Each result above was stated and proved in Lean~4 with Mathlib for the problem ``https en wikipedia org wiki Erd\%C5\%91s\%E2\%80\%93S''. Below is every statement and proof exactly as Lean accepted it; the prose proofs in the paper follow them. Only these 8 results are verified; anything else in the paper is cited or labelled as a remark or conjecture.
+
+\subsection*{\texttt{erdosStraus\_basic}}
+File \texttt{ErdosStraus/Basic.lean}; accepted by Mack's strict verifier (\texttt{verify\_lean}), with no \texttt{sorry} and only the standard axioms.
+\paragraph{Statement.}
+\begin{Verbatim}[fontsize=\small,frame=single,breaklines]
+import Mathlib
+
+/-- `ErdosStrausSol n` holds when `4 / n` can be written as a sum of three positive unit
+fractions `1 / x + 1 / y + 1 / z`. -/
+def ErdosStrausSol (n : ℕ) : Prop :=
+  ∃ x y z : ℕ, 0 < x ∧ 0 < y ∧ 0 < z ∧
+    (4 / n : ℚ) = 1 / x + 1 / y + 1 / z
+
+/-- Foundational equivalence and scaling for Erdős–Straus decompositions:
+1. For any `n > 0`, `4 / n = 1 / x + 1 / y + 1 / z` over `ℚ` is equivalent to the
+   cleared-denominator Diophantine equation `4 * x * y * z = n * (x * y + x * z + y * z)`.
+2. If `d ∣ n` and `4 / d` has an Erdős–Straus decomposition, then so does `4 / n`. -/
+theorem erdosStraus_basic {n : ℕ} (hn : 0 < n) :
+    (ErdosStrausSol n ↔
+      ∃ x y z : ℕ, 0 < x ∧ 0 < y ∧ 0 < z ∧
+        4 * x * y * z = n * (x * y + x * z + y * z)) ∧
+    (∀ d : ℕ, d ∣ n → ErdosStrausSol d → ErdosStrausSol n) := by
+  sorry
+\end{Verbatim}
+\paragraph{Proof.}
+\begin{Verbatim}[fontsize=\small,frame=single,breaklines]
+import Mathlib
+
+/-- `ErdosStrausSol n` holds when `4 / n` can be written as a sum of three positive unit
+fractions `1 / x + 1 / y + 1 / z`. -/
+def ErdosStrausSol (n : ℕ) : Prop :=
+  ∃ x y z : ℕ, 0 < x ∧ 0 < y ∧ 0 < z ∧
+    (4 / n : ℚ) = 1 / x + 1 / y + 1 / z
+
+private lemma poly_iff {n x y z : ℕ} (hn : 0 < n) (hx : 0 < x) (hy : 0 < y) (hz : 0 < z) :
+    ((4 / n : ℚ) = 1 / x + 1 / y + 1 / z) ↔
+      4 * x * y * z = n * (x * y + x * z + y * z) := by
+  have hn' : (n : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr hn.ne'
+  have hx' : (x : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr hx.ne'
+  have hy' : (y : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr hy.ne'
+  have hz' : (z : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr hz.ne'
+  constructor
+  · intro h
+    have hq : (4 * x * y * z : ℚ) = n * (x * y + x * z + y * z) := by
+      field_simp at h
+      linarith
+    exact_mod_cast hq
+  · intro h
+    have hq : (4 * x * y * z : ℚ) = n * (x * y + x * z + y * z) := by
+      exact_mod_cast h
+    field_simp
+    linarith
+
+/-- Foundational equivalence and scaling for Erdős–Straus decompositions:
+1. For any `n > 0`, `4 / n = 1 / x + 1 / y + 1 / z` over `ℚ` is equivalent to the
+   cleared-denominator Diophantine equation `4 * x * y * z = n * (x * y + x * z + y * z)`.
+2. If `d ∣ n` and `4 / d` has an Erdős–Straus decomposition, then so does `4 / n`. -/
+theorem erdosStraus_basic {n : ℕ} (hn : 0 < n) :
+    (ErdosStrausSol n ↔
+      ∃ x y z : ℕ, 0 < x ∧ 0 < y ∧ 0 < z ∧
+        4 * x * y * z = n * (x * y + x * z + y * z)) ∧
+    (∀ d : ℕ, d ∣ n → ErdosStrausSol d → ErdosStrausSol n) := by
+  refine ⟨?_, ?_⟩
+  · constructor
+    · rintro ⟨x, y, z, hx, hy, hz, h⟩
+      exact ⟨x, y, z, hx, hy, hz, (poly_iff hn hx hy hz).mp h⟩
+    · rintro ⟨x, y, z, hx, hy, hz, h⟩
+      exact ⟨x, y, z, hx, hy, hz, (poly_iff hn hx hy hz).mpr h⟩
+  · rintro d ⟨k, rfl⟩ ⟨x, y, z, hx, hy, hz, hd⟩
+    have hd_pos : 0 < d := Nat.pos_of_ne_zero (by rintro rfl; simp at hn)
+    have hk_pos : 0 < k := Nat.pos_of_ne_zero (by rintro rfl; simp at hn)
+    have hpoly := (poly_iff hd_pos hx hy hz).mp hd
+    refine ⟨k * x, k * y, k * z, Nat.mul_pos hk_pos hx, Nat.mul_pos hk_pos hy,
+      Nat.mul_pos hk_pos hz, (poly_iff hn (Nat.mul_pos hk_pos hx)
+        (Nat.mul_pos hk_pos hy) (Nat.mul_pos hk_pos hz)).mpr ?_⟩
+    calc
+      4 * (k * x) * (k * y) * (k * z) = k ^ 3 * (4 * x * y * z) := by ring
+      _ = k ^ 3 * (d * (x * y + x * z + y * z)) := by rw [hpoly]
+      _ = d * k * (k * x * (k * y) + k * x * (k * z) + k * y * (k * z)) := by ring
+\end{Verbatim}
+
+\subsection*{\texttt{erdosStrausSol\_iff\_distinct}}
+File \texttt{ErdosStraus/Distinct.lean}; accepted by Mack's strict verifier (\texttt{verify\_lean}), with no \texttt{sorry} and only the standard axioms.
+\paragraph{Statement.}
+\begin{Verbatim}[fontsize=\small,frame=single,breaklines]
+import Mathlib
+
+/-- `ErdosStrausSol n` holds when `4 / n` can be written as a sum of three positive unit
+fractions `1 / x + 1 / y + 1 / z`. -/
+def ErdosStrausSol (n : ℕ) : Prop :=
+  ∃ x y z : ℕ, 0 < x ∧ 0 < y ∧ 0 < z ∧
+    (4 / n : ℚ) = 1 / x + 1 / y + 1 / z
+
+/-- `ErdosStrausDistinctSol n` holds when `4 / n` can be written as a sum of three strictly
+increasing positive unit fractions `1 / x + 1 / y + 1 / z` with `1 ≤ x < y < z`. -/
+def ErdosStrausDistinctSol (n : ℕ) : Prop :=
+  ∃ x y z : ℕ, 1 ≤ x ∧ x < y ∧ y < z ∧
+    (4 / n : ℚ) = 1 / x + 1 / y + 1 / z
+
+/-- Distinct-denominators equivalence for Erdős–Straus decompositions:
+1. For `n = 2`, `4 / 2 = 2` cannot be written as `1 / x + 1 / y + 1 / z` with `1 ≤ x < y < z`.
+2. For every `n ≥ 3`, `4 / n` has an Erdős–Straus decomposition if and only if it has one
+   with strictly increasing denominators `1 ≤ x < y < z`. -/
+theorem erdosStrausSol_iff_distinct :
+    ¬ ErdosStrausDistinctSol 2 ∧
+    ∀ n : ℕ, 3 ≤ n → (ErdosStrausSol n ↔ ErdosStrausDistinctSol n) := by
+  sorry
+\end{Verbatim}
+\paragraph{Proof.}
+\begin{Verbatim}[fontsize=\small,frame=single,breaklines]
+import Mathlib
+
+/-- `ErdosStrausSol n` holds when `4 / n` can be written as a sum of three positive unit
+fractions `1 / x + 1 / y + 1 / z`. -/
+def ErdosStrausSol (n : ℕ) : Prop :=
+  ∃ x y z : ℕ, 0 < x ∧ 0 < y ∧ 0 < z ∧
+    (4 / n : ℚ) = 1 / x + 1 / y + 1 / z
+
+/-- `ErdosStrausDistinctSol n` holds when `4 / n` can be written as a sum of three strictly
+increasing positive unit fractions `1 / x + 1 / y + 1 / z` with `1 ≤ x < y < z`. -/
+def ErdosStrausDistinctSol (n : ℕ) : Prop :=
+  ∃ x y z : ℕ, 1 ≤ x ∧ x < y ∧ y < z ∧
+    (4 / n : ℚ) = 1 / x + 1 / y + 1 / z
+
+private lemma not_distinct_two : ¬ ErdosStrausDistinctSol 2 := by
+  rintro ⟨x, y, z, hx, hxy, hyz, h⟩
+  have hx1 : (1 / x : ℚ) ≤ 1 := div_le_self zero_le_one (by exact_mod_cast hx)
+  have hy2 : (1 / y : ℚ) ≤ 1 / 2 :=
+    one_div_le_one_div_of_le (by norm_num) (by exact_mod_cast (show 2 ≤ y by omega))
+  have hz3 : (1 / z : ℚ) ≤ 1 / 3 :=
+    one_div_le_one_div_of_le (by norm_num) (by exact_mod_cast (show 3 ≤ z by omega))
+  linarith
+
+private lemma distinct_of_pairwise {n a b c : ℕ} (ha : 0 < a) (hb : 0 < b) (hc : 0 < c)
+    (hab : a ≠ b) (hac : a ≠ c) (hbc : b ≠ c)
+    (h : (4 / n : ℚ) = 1 / a + 1 / b + 1 / c) : ErdosStrausDistinctSol n := by
+  rcases lt_trichotomy a b with hab' | rfl | hba'
+  · rcases lt_trichotomy b c with hbc' | rfl | hcb'
+    · exact ⟨a, b, c, ha, hab', hbc', h⟩
+    · exact (hbc rfl).elim
+    · rcases lt_trichotomy a c with hac' | rfl | hca'
+      · exact ⟨a, c, b, ha, hac', hcb', by linear_combination h⟩
+      · exact (hac rfl).elim
+      · exact ⟨c, a, b, hc, hca', hab', by linear_combination h⟩
+  · exact (hab rfl).elim
+  · rcases lt_trichotomy a c with hac' | rfl | hca'
+    · exact ⟨b, a, c, hb, hba', hac', by linear_combination h⟩
+    · exact (hac rfl).elim
+    · rcases lt_trichotomy b c with hbc' | rfl | hcb'
+      · exact ⟨b, c, a, hb, hbc', hca', by linear_combination h⟩
+      · exact (hbc rfl).elim
+      · exact ⟨c, b, a, hc, hcb', hba', by linear_combination h⟩
+
+private lemma one_dup_to_distinct {n u v : ℕ} (hn : 3 ≤ n) (hu : 0 < u) (hv : 0 < v)
+    (huv : u ≠ v) (h : (4 / n : ℚ) = 1 / u + 2 / v) : ErdosStrausDistinctSol n := by
+  have hn0 : (n : ℚ) ≠ 0 := by positivity
+  have hu0 : (u : ℚ) ≠ 0 := by positivity
+  have hv0 : (v : ℚ) ≠ 0 := by positivity
+  rcases Nat.even_or_odd' v with ⟨r, rfl | rfl⟩
+  · have hr : 0 < r := by omega
+    have hr0 : (r : ℚ) ≠ 0 := by positivity
+    have h2 : (4 / n : ℚ) = 1 / u + 1 / r := by
+      rw [h]; push_cast; field_simp
+    rcases eq_or_ne u r with rfl | hur
+    · have hnr : n = 2 * u := by
+        have hq : (4 * u : ℚ) = 2 * n := by field_simp at h2; linarith
+        have hnat : 4 * u = 2 * n := by exact_mod_cast hq
+        omega
+      have hu2 : 2 ≤ u := by omega
+      refine ⟨u, u + 1, u * (u + 1), by omega, by omega, by nlinarith, ?_⟩
+      subst hnr
+      have hu1 : (u + 1 : ℚ) ≠ 0 := by positivity
+      push_cast; field_simp; ring
+    · have hsym : ∃ a b : ℕ, 1 ≤ a ∧ a < b ∧ (4 / n : ℚ) = 1 / a + 1 / b := by
+        rcases lt_trichotomy u r with hlt | rfl | hgt
+        · exact ⟨u, r, hu, hlt, h2⟩
+        · exact (hur rfl).elim
+        · exact ⟨r, u, hr, hgt, by linear_combination h2⟩
+      rcases hsym with ⟨a, b, ha, hab, hab_eq⟩
+      have hb2 : 2 ≤ b := by omega
+      have hb0 : (b : ℚ) ≠ 0 := by positivity
+      have hb1 : (b + 1 : ℚ) ≠ 0 := by positivity
+      refine ⟨a, b + 1, b * (b + 1), ha, by omega, by nlinarith, ?_⟩
+      rw [hab_eq]; push_cast; field_simp; ring
+  · have hr : 1 ≤ r := by
+      by_contra hr0
+      have hr_eq : r = 0 := by omega
+      subst hr_eq
+      have hq : (4 * u : ℚ) = n * (1 + 2 * u) := by
+        simp at h; field_simp at h; linarith
+      have hnat : 4 * u = n * (1 + 2 * u) := by exact_mod_cast hq
+      nlinarith
+    have hr1_pos : 0 < r + 1 := by omega
+    have hprod_pos : 0 < (r + 1) * (2 * r + 1) := by positivity
+    have hsplit : (4 / n : ℚ) = 1 / u + 1 / (r + 1 : ℕ) + 1 / ((r + 1) * (2 * r + 1) : ℕ) := by
+      rw [h]
+      have h1 : (r + 1 : ℚ) ≠ 0 := by positivity
+      have h2 : (2 * r + 1 : ℚ) ≠ 0 := by positivity
+      push_cast; field_simp; ring
+    refine distinct_of_pairwise hu hr1_pos hprod_pos ?_ ?_ (by nlinarith) hsplit
+    · rintro rfl
+      have h1 : (r + 1 : ℚ) ≠ 0 := by positivity
+      have h2 : (2 * r + 1 : ℚ) ≠ 0 := by positivity
+      have hq : (4 * (r + 1) * (2 * r + 1) : ℚ) = n * (4 * r + 3) := by
+        push_cast at h ⊢; field_simp at h; linarith
+      have hnat : (4 * (r + 1) * (2 * r + 1) : ℤ) = n * (4 * r + 3) := by exact_mod_cast hq
+      have hdvd : (4 * r + 3) ∣ 1 := Int.ofNat_dvd.mp ⟨(4 * r + 3 : ℤ) - 2 * n, by
+        push_cast; nlinarith⟩
+      have := Nat.le_of_dvd (by norm_num) hdvd
+      omega
+    · rintro rfl
+      have h1 : (r + 1 : ℚ) ≠ 0 := by positivity
+      have h2 : (2 * r + 1 : ℚ) ≠ 0 := by positivity
+      have hq : (4 * (r + 1) * (2 * r + 1) : ℚ) = n * (2 * r + 3) := by
+        push_cast at h ⊢; field_simp at h; linarith
+      have hnat : (4 * (r + 1) * (2 * r + 1) : ℤ) = n * (2 * r + 3) := by exact_mod_cast hq
+      have hdvd : (2 * r + 3) ∣ 4 := Int.ofNat_dvd.mp ⟨(n : ℤ) - 4 * r, by
+        push_cast; nlinarith⟩
+      have := Nat.le_of_dvd (by norm_num) hdvd
+      omega
+
+/-- Distinct-denominators equivalence for Erdős–Straus decompositions:
+1. For `n = 2`, `4 / 2 = 2` cannot be written as `1 / x + 1 / y + 1 / z` with `1 ≤ x < y < z`.
+2. For every `n ≥ 3`, `4 / n` has an Erdős–Straus decomposition if and only if it has one
+   with strictly increasing denominators `1 ≤ x < y < z`. -/
+theorem erdosStrausSol_iff_distinct :
+    ¬ ErdosStrausDistinctSol 2 ∧
+    ∀ n : ℕ, 3 ≤ n → (ErdosStrausSol n ↔ ErdosStrausDistinctSol n) := by
+  refine ⟨not_distinct_two, fun n hn => ⟨?_, ?_⟩⟩
+  · rintro ⟨a, b, c, ha, hb, hc, h⟩
+    by_cases hab : a = b
+    · subst hab
+      by_cases hac : a = c
+      · subst hac
+        have hn0 : (n : ℚ) ≠ 0 := by positivity
+        have ha0 : (a : ℚ) ≠ 0 := by positivity
+        have hq : (4 * a : ℚ) = 3 * n := by field_simp at h; linarith
+        have hnat : 4 * a = 3 * n := by exact_mod_cast hq
+        obtain ⟨m, rfl⟩ : 4 ∣ n := ⟨n / 4, by omega⟩
+        have hm : 1 ≤ m := by omega
+        have hm0 : (m : ℚ) ≠ 0 := by positivity
+        refine ⟨2 * m, 3 * m, 6 * m, by omega, by omega, by omega, ?_⟩
+        push_cast; field_simp; ring
+      · exact one_dup_to_distinct hn hc ha (Ne.symm hac) (by linear_combination h)
+    · by_cases hac : a = c
+      · subst hac
+        exact one_dup_to_distinct hn hb ha (Ne.symm hab) (by linear_combination h)
+      · by_cases hbc : b = c
+        · subst hbc
+          exact one_dup_to_distinct hn ha hb hab (by linear_combination h)
+        · exact distinct_of_pairwise ha hb hc hab hac hbc h
+  · rintro ⟨x, y, z, hx, hxy, hyz, h⟩
+    exact ⟨x, y, z, hx, by omega, by omega, h⟩
+\end{Verbatim}
+
+\subsection*{\texttt{erdosStraus\_prime\_reduction}}
+File \texttt{ErdosStraus/PrimeReduction.lean}; accepted by Mack's strict verifier (\texttt{verify\_lean}), with no \texttt{sorry} and only the standard axioms.
+\paragraph{Statement.}
+\begin{Verbatim}[fontsize=\small,frame=single,breaklines]
+import Mathlib
+
+/-- `ErdosStrausSol n` holds when `4 / n` can be written as a sum of three positive unit
+fractions `1 / x + 1 / y + 1 / z`. -/
+def ErdosStrausSol (n : ℕ) : Prop :=
+  ∃ x y z : ℕ, 0 < x ∧ 0 < y ∧ 0 < z ∧
+    (4 / n : ℚ) = 1 / x + 1 / y + 1 / z
+
+/-- Prime reduction for the Erdős–Straus conjecture (unbounded and bounded):
+1. Every integer `n ≥ 2` admits a decomposition `4 / n = 1 / x + 1 / y + 1 / z` if and only if
+   every prime `p` admits one.
+2. For every bound `N`, every integer `2 ≤ n ≤ N` admits a decomposition if and only if
+   every prime `p ≤ N` admits one. -/
+theorem erdosStraus_prime_reduction :
+    ((∀ p : ℕ, Nat.Prime p → ErdosStrausSol p) ↔
+      (∀ n : ℕ, 2 ≤ n → ErdosStrausSol n)) ∧
+    (∀ N : ℕ,
+      (∀ p : ℕ, Nat.Prime p → p ≤ N → ErdosStrausSol p) ↔
+        (∀ n : ℕ, 2 ≤ n → n ≤ N → ErdosStrausSol n)) := by
+  sorry
+\end{Verbatim}
+\paragraph{Proof.}
+\begin{Verbatim}[fontsize=\small,frame=single,breaklines]
+import Mathlib
+
+/-- `ErdosStrausSol n` holds when `4 / n` can be written as a sum of three positive unit
+fractions `1 / x + 1 / y + 1 / z`. -/
+def ErdosStrausSol (n : ℕ) : Prop :=
+  ∃ x y z : ℕ, 0 < x ∧ 0 < y ∧ 0 < z ∧
+    (4 / n : ℚ) = 1 / x + 1 / y + 1 / z
+
+private lemma dvd_scale {d n : ℕ} (hn : 0 < n) (hdvd : d ∣ n) (hd : ErdosStrausSol d) :
+    ErdosStrausSol n := by
+  rcases hdvd with ⟨k, rfl⟩
+  rcases hd with ⟨x, y, z, hx, hy, hz, heq⟩
+  have hd_pos : 0 < d := Nat.pos_of_ne_zero (by rintro rfl; simp at hn)
+  have hk_pos : 0 < k := Nat.pos_of_ne_zero (by rintro rfl; simp at hn)
+  refine ⟨k * x, k * y, k * z, Nat.mul_pos hk_pos hx, Nat.mul_pos hk_pos hy,
+    Nat.mul_pos hk_pos hz, ?_⟩
+  have hd0 : (d : ℚ) ≠ 0 := by positivity
+  have hk0 : (k : ℚ) ≠ 0 := by positivity
+  have hx0 : (x : ℚ) ≠ 0 := by positivity
+  have hy0 : (y : ℚ) ≠ 0 := by positivity
+  have hz0 : (z : ℚ) ≠ 0 := by positivity
+  push_cast
+  calc
+    (4 : ℚ) / (d * k) = (1 / k) * (4 / d) := by field_simp
+    _ = (1 / k) * (1 / x + 1 / y + 1 / z) := by rw [heq]
+    _ = 1 / (k * x) + 1 / (k * y) + 1 / (k * z) := by field_simp
+
+/-- Prime reduction for the Erdős–Straus conjecture (unbounded and bounded):
+1. Every integer `n ≥ 2` admits a decomposition `4 / n = 1 / x + 1 / y + 1 / z` if and only if
+   every prime `p` admits one.
+2. For every bound `N`, every integer `2 ≤ n ≤ N` admits a decomposition if and only if
+   every prime `p ≤ N` admits one. -/
+theorem erdosStraus_prime_reduction :
+    ((∀ p : ℕ, Nat.Prime p → ErdosStrausSol p) ↔
+      (∀ n : ℕ, 2 ≤ n → ErdosStrausSol n)) ∧
+    (∀ N : ℕ,
+      (∀ p : ℕ, Nat.Prime p → p ≤ N → ErdosStrausSol p) ↔
+        (∀ n : ℕ, 2 ≤ n → n ≤ N → ErdosStrausSol n)) := by
+  refine ⟨⟨?_, ?_⟩, fun N => ⟨?_, ?_⟩⟩
+  · intro hp n hn
+    exact dvd_scale (by omega) (Nat.minFac_dvd n) (hp n.minFac (Nat.minFac_prime (by omega)))
+  · intro hn p hp
+    exact hn p hp.two_le
+  · intro hp n hn2 hnN
+    exact dvd_scale (by omega) (Nat.minFac_dvd n)
+      (hp n.minFac (Nat.minFac_prime (by omega)) (le_trans (Nat.minFac_le (by omega)) hnN))
+  · intro hn p hp hpN
+    exact hn p hp.two_le hpN
+\end{Verbatim}
+
+\subsection*{\texttt{erdosStraus\_mod24}}
+File \texttt{ErdosStraus/Mod24.lean}; accepted by Mack's strict verifier (\texttt{verify\_lean}), with no \texttt{sorry} and only the standard axioms.
+\paragraph{Statement.}
+\begin{Verbatim}[fontsize=\small,frame=single,breaklines]
+import Mathlib
+
+/-- `ErdosStrausSol n` holds when `4 / n` can be written as a sum of three positive unit
+fractions `1 / x + 1 / y + 1 / z`. -/
+def ErdosStrausSol (n : ℕ) : Prop :=
+  ∃ x y z : ℕ, 0 < x ∧ 0 < y ∧ 0 < z ∧
+    (4 / n : ℚ) = 1 / x + 1 / y + 1 / z
+
+/-- Modulo-24 covering for the Erdős–Straus conjecture:
+every integer `n ≥ 2` with `n % 24 ≠ 1` (covering all multiples of `2` or `3`, and all
+residue classes `n ≡ 2 (mod 3)`, `n ≡ 3 (mod 4)`, and `n ≡ 5 (mod 8)`) admits an explicit
+parametric decomposition `4 / n = 1 / x + 1 / y + 1 / z`. -/
+theorem erdosStraus_mod24 {n : ℕ} (hn : 2 ≤ n) (hmod : n % 24 ≠ 1) :
+    ErdosStrausSol n := by
+  sorry
+\end{Verbatim}
+\paragraph{Proof.}
+\begin{Verbatim}[fontsize=\small,frame=single,breaklines]
+import Mathlib
+
+/-- `ErdosStrausSol n` holds when `4 / n` can be written as a sum of three positive unit
+fractions `1 / x + 1 / y + 1 / z`. -/
+def ErdosStrausSol (n : ℕ) : Prop :=
+  ∃ x y z : ℕ, 0 < x ∧ 0 < y ∧ 0 < z ∧
+    (4 / n : ℚ) = 1 / x + 1 / y + 1 / z
+
+private lemma sol_of_poly {n : ℕ} (x y z : ℕ) (hn : 0 < n) (hx : 0 < x) (hy : 0 < y) (hz : 0 < z)
+    (h : 4 * x * y * z = n * (x * y + x * z + y * z)) : ErdosStrausSol n := by
+  refine ⟨x, y, z, hx, hy, hz, ?_⟩
+  have hn0 : (n : ℚ) ≠ 0 := by positivity
+  have hx0 : (x : ℚ) ≠ 0 := by positivity
+  have hy0 : (y : ℚ) ≠ 0 := by positivity
+  have hz0 : (z : ℚ) ≠ 0 := by positivity
+  have hq : (4 * x * y * z : ℚ) = n * (x * y + x * z + y * z) := by exact_mod_cast h
+  field_simp
+  linarith
+
+/-- Modulo-24 covering for the Erdős–Straus conjecture:
+every integer `n ≥ 2` with `n % 24 ≠ 1` (covering all multiples of `2` or `3`, and all
+residue classes `n ≡ 2 (mod 3)`, `n ≡ 3 (mod 4)`, and `n ≡ 5 (mod 8)`) admits an explicit
+parametric decomposition `4 / n = 1 / x + 1 / y + 1 / z`. -/
+theorem erdosStraus_mod24 {n : ℕ} (hn : 2 ≤ n) (hmod : n % 24 ≠ 1) :
+    ErdosStrausSol n := by
+  by_cases h2 : n % 2 = 0
+  · set k := n / 2
+    have hk : n = 2 * k := by omega
+    refine sol_of_poly k (2 * k) (2 * k) (by omega) (by omega) (by omega) (by omega) ?_
+    rw [hk]; ring
+  · by_cases h30 : n % 3 = 0
+    · set k := n / 3
+      have hk : n = 3 * k := by omega
+      refine sol_of_poly k (4 * k) (12 * k) (by omega) (by omega) (by omega) (by omega) ?_
+      rw [hk]; ring
+    · by_cases h32 : n % 3 = 2
+      · set k := n / 3
+        have hk : n = 3 * k + 2 := by omega
+        refine sol_of_poly n (k + 1) (n * (k + 1)) (by omega) (by omega) (by omega) (by positivity) ?_
+        rw [hk]; ring
+      · by_cases h43 : n % 4 = 3
+        · set k := n / 4
+          have hk : n = 4 * k + 3 := by omega
+          refine sol_of_poly (k + 1) (2 * n * (k + 1)) (2 * n * (k + 1))
+            (by omega) (by omega) (by positivity) (by positivity) ?_
+          rw [hk]; ring
+        · have h85 : n % 8 = 5 := by omega
+          set k := n / 8
+          have hk : n = 8 * k + 5 := by omega
+          refine sol_of_poly (2 * (k + 1)) (n * (k + 1)) (2 * n * (k + 1))
+            (by omega) (by omega) (by positivity) (by positivity) ?_
+          rw [hk]; ring
+\end{Verbatim}
+
+\subsection*{\texttt{erdosStraus\_mod5\_and\_7}}
+File \texttt{ErdosStraus/Mod5And7.lean}; accepted by Mack's strict verifier (\texttt{verify\_lean}), with no \texttt{sorry} and only the standard axioms.
+\paragraph{Statement.}
+\begin{Verbatim}[fontsize=\small,frame=single,breaklines]
+import Mathlib
+
+/-- `ErdosStrausSol n` holds when `4 / n` can be written as a sum of three positive unit
+fractions `1 / x + 1 / y + 1 / z`. -/
+def ErdosStrausSol (n : ℕ) : Prop :=
+  ∃ x y z : ℕ, 0 < x ∧ 0 < y ∧ 0 < z ∧
+    (4 / n : ℚ) = 1 / x + 1 / y + 1 / z
+
+/-- Modulo-5 and modulo-7 parametric coverings for the Erdős–Straus conjecture:
+1. Every multiple of `5` (`n ≥ 2`) admits an Erdős–Straus decomposition.
+2. Every multiple of `7` (`n ≥ 2`) admits an Erdős–Straus decomposition.
+3. Among integers `n ≥ 2` with `n ≡ 1 (mod 24)`, every `n` whose residue modulo `5` is not
+   a nonzero square (`1, 4`) or whose residue modulo `7` is not a nonzero square (`1, 2, 4`)
+   admits an explicit parametric Erdős–Straus decomposition. -/
+theorem erdosStraus_mod5_and_7 {n : ℕ} (hn : 2 ≤ n) :
+    (n % 5 = 0 → ErdosStrausSol n) ∧
+    (n % 7 = 0 → ErdosStrausSol n) ∧
+    (n % 24 = 1 →
+      ((n % 5 ≠ 1 ∧ n % 5 ≠ 4) ∨ (n % 7 ≠ 1 ∧ n % 7 ≠ 2 ∧ n % 7 ≠ 4)) →
+        ErdosStrausSol n) := by
+  sorry
+\end{Verbatim}
+\paragraph{Proof.}
+\begin{Verbatim}[fontsize=\small,frame=single,breaklines]
+import Mathlib
+
+/-- `ErdosStrausSol n` holds when `4 / n` can be written as a sum of three positive unit
+fractions `1 / x + 1 / y + 1 / z`. -/
+def ErdosStrausSol (n : ℕ) : Prop :=
+  ∃ x y z : ℕ, 0 < x ∧ 0 < y ∧ 0 < z ∧
+    (4 / n : ℚ) = 1 / x + 1 / y + 1 / z
+
+private lemma sol_of_poly {n : ℕ} (x y z : ℕ) (hn : 0 < n) (hx : 0 < x) (hy : 0 < y) (hz : 0 < z)
+    (h : 4 * x * y * z = n * (x * y + x * z + y * z)) : ErdosStrausSol n := by
+  refine ⟨x, y, z, hx, hy, hz, ?_⟩
+  have hn0 : (n : ℚ) ≠ 0 := by positivity
+  have hx0 : (x : ℚ) ≠ 0 := by positivity
+  have hy0 : (y : ℚ) ≠ 0 := by positivity
+  have hz0 : (z : ℚ) ≠ 0 := by positivity
+  have hq : (4 * x * y * z : ℚ) = n * (x * y + x * z + y * z) := by exact_mod_cast h
+  field_simp
+  linarith
+
+private lemma sol_mod5_zero {n : ℕ} (hn : 2 ≤ n) (h5 : n % 5 = 0) : ErdosStrausSol n := by
+  set k := n / 5
+  have hk : n = 5 * k := by omega
+  refine sol_of_poly (2 * k) (5 * k) (10 * k) (by omega) (by omega) (by omega) (by omega) ?_
+  rw [hk]; ring
+
+private lemma sol_mod7_zero {n : ℕ} (hn : 2 ≤ n) (h7 : n % 7 = 0) : ErdosStrausSol n := by
+  set k := n / 7
+  have hk : n = 7 * k := by omega
+  refine sol_of_poly (3 * k) (6 * k) (14 * k) (by omega) (by omega) (by omega) (by omega) ?_
+  rw [hk]; ring
+
+/-- Modulo-5 and modulo-7 parametric coverings for the Erdős–Straus conjecture:
+1. Every multiple of `5` (`n ≥ 2`) admits an Erdős–Straus decomposition.
+2. Every multiple of `7` (`n ≥ 2`) admits an Erdős–Straus decomposition.
+3. Among integers `n ≥ 2` with `n ≡ 1 (mod 24)`, every `n` whose residue modulo `5` is not
+   a nonzero square (`1, 4`) or whose residue modulo `7` is not a nonzero square (`1, 2, 4`)
+   admits an explicit parametric Erdős–Straus decomposition. -/
+theorem erdosStraus_mod5_and_7 {n : ℕ} (hn : 2 ≤ n) :
+    (n % 5 = 0 → ErdosStrausSol n) ∧
+    (n % 7 = 0 → ErdosStrausSol n) ∧
+    (n % 24 = 1 →
+      ((n % 5 ≠ 1 ∧ n % 5 ≠ 4) ∨ (n % 7 ≠ 1 ∧ n % 7 ≠ 2 ∧ n % 7 ≠ 4)) →
+        ErdosStrausSol n) := by
+  refine ⟨sol_mod5_zero hn, sol_mod7_zero hn, ?_⟩
+  intro h24 h57
+  rcases h57 with ⟨h51, h54⟩ | ⟨h71, h72, h74⟩
+  · by_cases h50 : n % 5 = 0
+    · exact sol_mod5_zero hn h50
+    · by_cases h52 : n % 5 = 2
+      · set t := n / 60
+        have ht : n = 60 * t + 37 := by omega
+        set x := 15 * t + 10
+        set B := 60 * t ^ 2 + 77 * t + 25
+        have hx : 0 < x := by omega
+        have hB : 0 < B := by positivity
+        refine sol_of_poly x (5 * B) (x * n * B) (by omega) hx (by positivity) (by positivity) ?_
+        dsimp only [x, B]
+        rw [ht]; ring
+      · have h53 : n % 5 = 3 := by omega
+        set t := n / 40
+        have ht : n = 40 * t + 33 := by omega
+        refine sol_of_poly (10 * (t + 1)) (5 * (t + 1) * n) (2 * (t + 1) * n)
+          (by omega) (by omega) (by positivity) (by positivity) ?_
+        rw [ht]; ring
+  · by_cases h70 : n % 7 = 0
+    · exact sol_mod7_zero hn h70
+    · by_cases h73 : n % 7 = 3
+      · set t := n / 28
+        have ht : n = 28 * t + 17 := by omega
+        refine sol_of_poly (7 * t + 6) ((t + 1) * n) ((7 * t + 6) * (t + 1) * n)
+          (by omega) (by omega) (by positivity) (by positivity) ?_
+        rw [ht]; ring
+      · by_cases h75 : n % 7 = 5
+        · set t := n / 168
+          have ht : n = 168 * t + 145 := by omega
+          refine sol_of_poly (42 * (t + 1)) (21 * (t + 1) * n) (2 * (t + 1) * n)
+            (by omega) (by omega) (by positivity) (by positivity) ?_
+          rw [ht]; ring
+        · have h76 : n % 7 = 6 := by omega
+          set t := n / 56
+          have ht : n = 56 * t + 41 := by omega
+          refine sol_of_poly (14 * (t + 1)) (14 * (t + 1) * n) ((t + 1) * n)
+            (by omega) (by omega) (by positivity) (by positivity) ?_
+          rw [ht]; ring
+\end{Verbatim}
+
+\subsection*{\texttt{erdosStraus\_mordell840}}
+File \texttt{ErdosStraus/Mordell840.lean}; accepted by Mack's strict verifier (\texttt{verify\_lean}), with no \texttt{sorry} and only the standard axioms.
+\paragraph{Statement.}
+\begin{Verbatim}[fontsize=\small,frame=single,breaklines]
+import Mathlib
+
+/-- `ErdosStrausSol n` holds when `4 / n` can be written as a sum of three positive unit
+fractions `1 / x + 1 / y + 1 / z`. -/
+def ErdosStrausSol (n : ℕ) : Prop :=
+  ∃ x y z : ℕ, 0 < x ∧ 0 < y ∧ 0 < z ∧
+    (4 / n : ℚ) = 1 / x + 1 / y + 1 / z
+
+/-- Mordell's modulo-840 theorem for the Erdős–Straus conjecture:
+every integer `n ≥ 2` whose residue modulo `840` is not one of the six coprime square residues
+`{1, 121, 169, 289, 361, 529}` (`1², 11², 13², 17², 19², 23²`) admits an explicit decomposition
+`4 / n = 1 / x + 1 / y + 1 / z` into three positive unit fractions. -/
+theorem erdosStraus_mordell840 {n : ℕ} (hn : 2 ≤ n)
+    (hmod : n % 840 ∉ ({1, 121, 169, 289, 361, 529} : Finset ℕ)) :
+    ErdosStrausSol n := by
+  sorry
+\end{Verbatim}
+\paragraph{Proof.}
+\begin{Verbatim}[fontsize=\small,frame=single,breaklines]
+import Mathlib
+
+/-- `ErdosStrausSol n` holds when `4 / n` can be written as a sum of three positive unit
+fractions `1 / x + 1 / y + 1 / z`. -/
+def ErdosStrausSol (n : ℕ) : Prop :=
+  ∃ x y z : ℕ, 0 < x ∧ 0 < y ∧ 0 < z ∧
+    (4 / n : ℚ) = 1 / x + 1 / y + 1 / z
+
+private lemma sol_of_poly {n : ℕ} (x y z : ℕ) (hn : 0 < n) (hx : 0 < x) (hy : 0 < y) (hz : 0 < z)
+    (h : 4 * x * y * z = n * (x * y + x * z + y * z)) : ErdosStrausSol n := by
+  refine ⟨x, y, z, hx, hy, hz, ?_⟩
+  have hn0 : (n : ℚ) ≠ 0 := by positivity
+  have hx0 : (x : ℚ) ≠ 0 := by positivity
+  have hy0 : (y : ℚ) ≠ 0 := by positivity
+  have hz0 : (z : ℚ) ≠ 0 := by positivity
+  have hq : (4 * x * y * z : ℚ) = n * (x * y + x * z + y * z) := by exact_mod_cast h
+  field_simp
+  linarith
+
+private lemma sol_mod24 {n : ℕ} (hn : 2 ≤ n) (hmod : n % 24 ≠ 1) : ErdosStrausSol n := by
+  by_cases h2 : n % 2 = 0
+  · set k := n / 2
+    have hk : n = 2 * k := by omega
+    refine sol_of_poly k (2 * k) (2 * k) (by omega) (by omega) (by omega) (by omega) ?_
+    rw [hk]; ring
+  · by_cases h30 : n % 3 = 0
+    · set k := n / 3
+      have hk : n = 3 * k := by omega
+      refine sol_of_poly k (4 * k) (12 * k) (by omega) (by omega) (by omega) (by omega) ?_
+      rw [hk]; ring
+    · by_cases h32 : n % 3 = 2
+      · set k := n / 3
+        have hk : n = 3 * k + 2 := by omega
+        refine sol_of_poly n (k + 1) (n * (k + 1)) (by omega) (by omega) (by omega) (by positivity) ?_
+        rw [hk]; ring
+      · by_cases h43 : n % 4 = 3
+        · set k := n / 4
+          have hk : n = 4 * k + 3 := by omega
+          refine sol_of_poly (k + 1) (2 * n * (k + 1)) (2 * n * (k + 1))
+            (by omega) (by omega) (by positivity) (by positivity) ?_
+          rw [hk]; ring
+        · have h85 : n % 8 = 5 := by omega
+          set k := n / 8
+          have hk : n = 8 * k + 5 := by omega
+          refine sol_of_poly (2 * (k + 1)) (n * (k + 1)) (2 * n * (k + 1))
+            (by omega) (by omega) (by positivity) (by positivity) ?_
+          rw [hk]; ring
+
+private lemma sol_mod5_zero {n : ℕ} (hn : 2 ≤ n) (h5 : n % 5 = 0) : ErdosStrausSol n := by
+  set k := n / 5
+  have hk : n = 5 * k := by omega
+  refine sol_of_poly (2 * k) (5 * k) (10 * k) (by omega) (by omega) (by omega) (by omega) ?_
+  rw [hk]; ring
+
+private lemma sol_mod7_zero {n : ℕ} (hn : 2 ≤ n) (h7 : n % 7 = 0) : ErdosStrausSol n := by
+  set k := n / 7
+  have hk : n = 7 * k := by omega
+  refine sol_of_poly (3 * k) (6 * k) (14 * k) (by omega) (by omega) (by omega) (by omega) ?_
+  rw [hk]; ring
+
+private lemma mod840_squares_aux : ∀ q < 35,
+    ((24 * q + 1) % 5 = 1 ∨ (24 * q + 1) % 5 = 4) →
+    ((24 * q + 1) % 7 = 1 ∨ (24 * q + 1) % 7 = 2 ∨ (24 * q + 1) % 7 = 4) →
+      24 * q + 1 ∈ ({1, 121, 169, 289, 361, 529} : Finset ℕ) := by
+  decide
+
+private lemma mod840_squares (n : ℕ)
+    (h24 : n % 24 = 1)
+    (h5 : n % 5 = 1 ∨ n % 5 = 4)
+    (h7 : n % 7 = 1 ∨ n % 7 = 2 ∨ n % 7 = 4) :
+    n % 840 ∈ ({1, 121, 169, 289, 361, 529} : Finset ℕ) := by
+  set r := n % 840
+  have hr_lt : r < 840 := Nat.mod_lt n (by decide)
+  have hr24 : r % 24 = 1 := by rw [Nat.mod_mod_of_dvd n ⟨35, by norm_num⟩]; exact h24
+  have hr5 : r % 5 = 1 ∨ r % 5 = 4 := by rw [Nat.mod_mod_of_dvd n ⟨168, by norm_num⟩]; exact h5
+  have hr7 : r % 7 = 1 ∨ r % 7 = 2 ∨ r % 7 = 4 := by
+    rw [Nat.mod_mod_of_dvd n ⟨120, by norm_num⟩]; exact h7
+  set q := r / 24
+  have hq_lt : q < 35 := by omega
+  have hr_eq : r = 24 * q + 1 := by omega
+  rw [hr_eq] at hr5 hr7 ⊢
+  exact mod840_squares_aux q hq_lt hr5 hr7
+
+/-- Mordell's modulo-840 theorem for the Erdős–Straus conjecture:
+every integer `n ≥ 2` whose residue modulo `840` is not one of the six coprime square residues
+`{1, 121, 169, 289, 361, 529}` (`1², 11², 13², 17², 19², 23²`) admits an explicit decomposition
+`4 / n = 1 / x + 1 / y + 1 / z` into three positive unit fractions. -/
+theorem erdosStraus_mordell840 {n : ℕ} (hn : 2 ≤ n)
+    (hmod : n % 840 ∉ ({1, 121, 169, 289, 361, 529} : Finset ℕ)) :
+    ErdosStrausSol n := by
+  by_cases h24 : n % 24 = 1
+  · by_cases h50 : n % 5 = 0
+    · exact sol_mod5_zero hn h50
+    · by_cases h52 : n % 5 = 2
+      · set t := n / 60
+        have ht : n = 60 * t + 37 := by omega
+        set x := 15 * t + 10
+        set B := 60 * t ^ 2 + 77 * t + 25
+        refine sol_of_poly x (5 * B) (x * n * B) (by omega) (by omega) (by positivity) (by positivity) ?_
+        dsimp only [x, B]; rw [ht]; ring
+      · by_cases h53 : n % 5 = 3
+        · set t := n / 40
+          have ht : n = 40 * t + 33 := by omega
+          refine sol_of_poly (10 * (t + 1)) (5 * (t + 1) * n) (2 * (t + 1) * n)
+            (by omega) (by omega) (by positivity) (by positivity) ?_
+          rw [ht]; ring
+        · have h5 : n % 5 = 1 ∨ n % 5 = 4 := by clear h24 hmod; omega
+          by_cases h70 : n % 7 = 0
+          · exact sol_mod7_zero hn h70
+          · by_cases h73 : n % 7 = 3
+            · set t := n / 28
+              have ht : n = 28 * t + 17 := by omega
+              refine sol_of_poly (7 * t + 6) ((t + 1) * n) ((7 * t + 6) * (t + 1) * n)
+                (by omega) (by omega) (by positivity) (by positivity) ?_
+              rw [ht]; ring
+            · by_cases h75 : n % 7 = 5
+              · set t := n / 168
+                have ht : n = 168 * t + 145 := by omega
+                refine sol_of_poly (42 * (t + 1)) (21 * (t + 1) * n) (2 * (t + 1) * n)
+                  (by omega) (by omega) (by positivity) (by positivity) ?_
+                rw [ht]; ring
+              · by_cases h76 : n % 7 = 6
+                · set t := n / 56
+                  have ht : n = 56 * t + 41 := by omega
+                  refine sol_of_poly (14 * (t + 1)) (14 * (t + 1) * n) ((t + 1) * n)
+                    (by omega) (by omega) (by positivity) (by positivity) ?_
+                  rw [ht]; ring
+                · have h7 : n % 7 = 1 ∨ n % 7 = 2 ∨ n % 7 = 4 := by
+                    clear h24 h50 h52 h53 h5 hmod; omega
+                  exact False.elim (hmod (mod840_squares n h24 h5 h7))
+  · exact sol_mod24 hn h24
+\end{Verbatim}
+
+\subsection*{\texttt{erdosStraus\_le\_10000}}
+File \texttt{ErdosStraus/Bounded10000.lean}; accepted by Mack's strict verifier (\texttt{verify\_lean}), with no \texttt{sorry} and only the standard axioms.
+\paragraph{Statement.}
+\begin{Verbatim}[fontsize=\small,frame=single,breaklines]
+import Mathlib
+
+/-- `ErdosStrausSol n` holds when `4 / n` can be written as a sum of three positive unit
+fractions `1 / x + 1 / y + 1 / z`. -/
+def ErdosStrausSol (n : ℕ) : Prop :=
+  ∃ x y z : ℕ, 0 < x ∧ 0 < y ∧ 0 < z ∧
+    (4 / n : ℚ) = 1 / x + 1 / y + 1 / z
+
+/-- `ErdosStrausDistinctSol n` holds when `4 / n` can be written as a sum of three strictly
+increasing positive unit fractions `1 / x + 1 / y + 1 / z` with `1 ≤ x < y < z`. -/
+def ErdosStrausDistinctSol (n : ℕ) : Prop :=
+  ∃ x y z : ℕ, 1 ≤ x ∧ x < y ∧ y < z ∧
+    (4 / n : ℚ) = 1 / x + 1 / y + 1 / z
+
+/-- Verification of the Erdős–Straus conjecture up to `10,000`:
+1. Every integer `2 ≤ n ≤ 10000` admits a positive unit-fraction decomposition
+   `4 / n = 1 / x + 1 / y + 1 / z`.
+2. Every integer `3 ≤ n ≤ 10000` admits a decomposition with strictly increasing denominators
+   `1 ≤ x < y < z`. -/
+theorem erdosStraus_le_10000 :
+    (∀ n : ℕ, 2 ≤ n → n ≤ 10000 → ErdosStrausSol n) ∧
+    (∀ n : ℕ, 3 ≤ n → n ≤ 10000 → ErdosStrausDistinctSol n) := by
+  sorry
+\end{Verbatim}
+\paragraph{Proof.}
+\begin{Verbatim}[fontsize=\small,frame=single,breaklines]
+import Mathlib
+
+/-- `ErdosStrausSol n` holds when `4 / n` can be written as a sum of three positive unit
+fractions `1 / x + 1 / y + 1 / z`. -/
+def ErdosStrausSol (n : ℕ) : Prop :=
+  ∃ x y z : ℕ, 0 < x ∧ 0 < y ∧ 0 < z ∧
+    (4 / n : ℚ) = 1 / x + 1 / y + 1 / z
+
+/-- `ErdosStrausDistinctSol n` holds when `4 / n` can be written as a sum of three strictly
+increasing positive unit fractions `1 / x + 1 / y + 1 / z` with `1 ≤ x < y < z`. -/
+def ErdosStrausDistinctSol (n : ℕ) : Prop :=
+  ∃ x y z : ℕ, 1 ≤ x ∧ x < y ∧ y < z ∧
+    (4 / n : ℚ) = 1 / x + 1 / y + 1 / z
+
+private lemma sol_of_poly {n : ℕ} (x y z : ℕ) (hn : 0 < n) (hx : 0 < x) (hy : 0 < y) (hz : 0 < z)
+    (h : 4 * x * y * z = n * (x * y + x * z + y * z)) : ErdosStrausSol n := by
+  refine ⟨x, y, z, hx, hy, hz, ?_⟩
+  have hn0 : (n : ℚ) ≠ 0 := by positivity
+  have hx0 : (x : ℚ) ≠ 0 := by positivity
+  have hy0 : (y : ℚ) ≠ 0 := by positivity
+  have hz0 : (z : ℚ) ≠ 0 := by positivity
+  have hq : (4 * x * y * z : ℚ) = n * (x * y + x * z + y * z) := by exact_mod_cast h
+  field_simp
+  linarith
+
+private lemma dvd_scale {d n : ℕ} (hn : 0 < n) (hdvd : d ∣ n) (hd : ErdosStrausSol d) :
+    ErdosStrausSol n := by
+  rcases hdvd with ⟨k, rfl⟩
+  rcases hd with ⟨x, y, z, hx, hy, hz, heq⟩
+  have hd_pos : 0 < d := Nat.pos_of_ne_zero (by rintro rfl; simp at hn)
+  have hk_pos : 0 < k := Nat.pos_of_ne_zero (by rintro rfl; simp at hn)
+  refine ⟨k * x, k * y, k * z, Nat.mul_pos hk_pos hx, Nat.mul_pos hk_pos hy,
+    Nat.mul_pos hk_pos hz, ?_⟩
+  have hd0 : (d : ℚ) ≠ 0 := by positivity
+  have hk0 : (k : ℚ) ≠ 0 := by positivity
+  have hx0 : (x : ℚ) ≠ 0 := by positivity
+  have hy0 : (y : ℚ) ≠ 0 := by positivity
+  have hz0 : (z : ℚ) ≠ 0 := by positivity
+  push_cast
+  calc
+    (4 : ℚ) / (d * k) = (1 / k) * (4 / d) := by field_simp
+    _ = (1 / k) * (1 / x + 1 / y + 1 / z) := by rw [heq]
+    _ = 1 / (k * x) + 1 / (k * y) + 1 / (k * z) := by field_simp
+
+private lemma sol_mod24 {n : ℕ} (hn : 2 ≤ n) (hmod : n % 24 ≠ 1) : ErdosStrausSol n := by
+  by_cases h2 : n % 2 = 0
+  · set k := n / 2
+    have hk : n = 2 * k := by omega
+    refine sol_of_poly k (2 * k) (2 * k) (by omega) (by omega) (by omega) (by omega) ?_
+    rw [hk]; ring
+  · by_cases h30 : n % 3 = 0
+    · set k := n / 3
+      have hk : n = 3 * k := by omega
+      refine sol_of_poly k (4 * k) (12 * k) (by omega) (by omega) (by omega) (by omega) ?_
+      rw [hk]; ring
+    · by_cases h32 : n % 3 = 2
+      · set k := n / 3
+        have hk : n = 3 * k + 2 := by omega
+        refine sol_of_poly n (k + 1) (n * (k + 1)) (by omega) (by omega) (by omega) (by positivity) ?_
+        rw [hk]; ring
+      · by_cases h43 : n % 4 = 3
+        · set k := n / 4
+          have hk : n = 4 * k + 3 := by omega
+          refine sol_of_poly (k + 1) (2 * n * (k + 1)) (2 * n * (k + 1))
+            (by omega) (by omega) (by positivity) (by positivity) ?_
+          rw [hk]; ring
+        · have h85 : n % 8 = 5 := by omega
+          set k := n / 8
+          have hk : n = 8 * k + 5 := by omega
+          refine sol_of_poly (2 * (k + 1)) (n * (k + 1)) (2 * n * (k + 1))
+            (by omega) (by omega) (by positivity) (by positivity) ?_
+          rw [hk]; ring
+
+private lemma sol_mod5_zero {n : ℕ} (hn : 2 ≤ n) (h5 : n % 5 = 0) : ErdosStrausSol n := by
+  set k := n / 5
+  have hk : n = 5 * k := by omega
+  refine sol_of_poly (2 * k) (5 * k) (10 * k) (by omega) (by omega) (by omega) (by omega) ?_
+  rw [hk]; ring
+
+private lemma sol_mod7_zero {n : ℕ} (hn : 2 ≤ n) (h7 : n % 7 = 0) : ErdosStrausSol n := by
+  set k := n / 7
+  have hk : n = 7 * k := by omega
+  refine sol_of_poly (3 * k) (6 * k) (14 * k) (by omega) (by omega) (by omega) (by omega) ?_
+  rw [hk]; ring
+
+private lemma mod840_squares_aux : ∀ q < 35,
+    ((24 * q + 1) % 5 = 1 ∨ (24 * q + 1) % 5 = 4) →
+    ((24 * q + 1) % 7 = 1 ∨ (24 * q + 1) % 7 = 2 ∨ (24 * q + 1) % 7 = 4) →
+      24 * q + 1 ∈ ({1, 121, 169, 289, 361, 529} : Finset ℕ) := by
+  decide
+
+private lemma mod840_squares (n : ℕ)
+    (h24 : n % 24 = 1)
+    (h5 : n % 5 = 1 ∨ n % 5 = 4)
+    (h7 : n % 7 = 1 ∨ n % 7 = 2 ∨ n % 7 = 4) :
+    n % 840 ∈ ({1, 121, 169, 289, 361, 529} : Finset ℕ) := by
+  set r := n % 840
+  have hr_lt : r < 840 := Nat.mod_lt n (by decide)
+  have hr24 : r % 24 = 1 := by rw [Nat.mod_mod_of_dvd n ⟨35, by norm_num⟩]; exact h24
+  have hr5 : r % 5 = 1 ∨ r % 5 = 4 := by rw [Nat.mod_mod_of_dvd n ⟨168, by norm_num⟩]; exact h5
+  have hr7 : r % 7 = 1 ∨ r % 7 = 2 ∨ r % 7 = 4 := by
+    rw [Nat.mod_mod_of_dvd n ⟨120, by norm_num⟩]; exact h7
+  set q := r / 24
+  have hq_lt : q < 35 := by omega
+  have hr_eq : r = 24 * q + 1 := by omega
+  rw [hr_eq] at hr5 hr7 ⊢
+  exact mod840_squares_aux q hq_lt hr5 hr7
+
+private lemma sol_mordell840 {n : ℕ} (hn : 2 ≤ n)
+    (hmod : n % 840 ∉ ({1, 121, 169, 289, 361, 529} : Finset ℕ)) :
+    ErdosStrausSol n := by
+  by_cases h24 : n % 24 = 1
+  · by_cases h50 : n % 5 = 0
+    · exact sol_mod5_zero hn h50
+    · by_cases h52 : n % 5 = 2
+      · set t := n / 60
+        have ht : n = 60 * t + 37 := by omega
+        set x := 15 * t + 10
+        set B := 60 * t ^ 2 + 77 * t + 25
+        refine sol_of_poly x (5 * B) (x * n * B) (by omega) (by omega) (by positivity) (by positivity) ?_
+        dsimp only [x, B]; rw [ht]; ring
+      · by_cases h53 : n % 5 = 3
+        · set t := n / 40
+          have ht : n = 40 * t + 33 := by omega
+          refine sol_of_poly (10 * (t + 1)) (5 * (t + 1) * n) (2 * (t + 1) * n)
+            (by omega) (by omega) (by positivity) (by positivity) ?_
+          rw [ht]; ring
+        · have h5 : n % 5 = 1 ∨ n % 5 = 4 := by clear h24 hmod; omega
+          by_cases h70 : n % 7 = 0
+          · exact sol_mod7_zero hn h70
+          · by_cases h73 : n % 7 = 3
+            · set t := n / 28
+              have ht : n = 28 * t + 17 := by omega
+              refine sol_of_poly (7 * t + 6) ((t + 1) * n) ((7 * t + 6) * (t + 1) * n)
+                (by omega) (by omega) (by positivity) (by positivity) ?_
+              rw [ht]; ring
+            · by_cases h75 : n % 7 = 5
+              · set t := n / 168
+                have ht : n = 168 * t + 145 := by omega
+                refine sol_of_poly (42 * (t + 1)) (21 * (t + 1) * n) (2 * (t + 1) * n)
+                  (by omega) (by omega) (by positivity) (by positivity) ?_
+                rw [ht]; ring
+              · by_cases h76 : n % 7 = 6
+                · set t := n / 56
+                  have ht : n = 56 * t + 41 := by omega
+                  refine sol_of_poly (14 * (t + 1)) (14 * (t + 1) * n) ((t + 1) * n)
+                    (by omega) (by omega) (by positivity) (by positivity) ?_
+                  rw [ht]; ring
+                · have h7 : n % 7 = 1 ∨ n % 7 = 2 ∨ n % 7 = 4 := by
+                    clear h24 h50 h52 h53 h5 hmod; omega
+                  exact False.elim (hmod (mod840_squares n h24 h5 h7))
+  · exact sol_mod24 hn h24
+
+private lemma sol_witness {n : ℕ} (x y z : ℕ)
+    (h : 0 < n ∧ 0 < x ∧ 0 < y ∧ 0 < z ∧ 4 * x * y * z = n * (x * y + x * z + y * z)) :
+    ErdosStrausSol n :=
+  sol_of_poly x y z h.1 h.2.1 h.2.2.1 h.2.2.2.1 h.2.2.2.2
+
+private lemma sol_small_dvd {n : ℕ} (d : ℕ)
+    (h : 2 ≤ n ∧ 2 ≤ d ∧ d ≤ 100 ∧ n % d = 0) : ErdosStrausSol n :=
+  dvd_scale (by omega) (Nat.dvd_of_mod_eq_zero h.2.2.2)
+    (sol_mordell840 h.2.1 (by
+      have hd : d ≤ 100 := h.2.2.1
+      simp only [Finset.mem_insert, Finset.mem_singleton]
+      omega))
+
+private lemma distinct_of_pairwise {n a b c : ℕ} (ha : 0 < a) (hb : 0 < b) (hc : 0 < c)
+    (hab : a ≠ b) (hac : a ≠ c) (hbc : b ≠ c)
+    (h : (4 / n : ℚ) = 1 / a + 1 / b + 1 / c) : ErdosStrausDistinctSol n := by
+  rcases lt_trichotomy a b with hab' | rfl | hba'
+  · rcases lt_trichotomy b c with hbc' | rfl | hcb'
+    · exact ⟨a, b, c, ha, hab', hbc', h⟩
+    · exact (hbc rfl).elim
+    · rcases lt_trichotomy a c with hac' | rfl | hca'
+      · exact ⟨a, c, b, ha, hac', hcb', by linear_combination h⟩
+      · exact (hac rfl).elim
+      · exact ⟨c, a, b, hc, hca', hab', by linear_combination h⟩
+  · exact (hab rfl).elim
+  · rcases lt_trichotomy a c with hac' | rfl | hca'
+    · exact ⟨b, a, c, hb, hba', hac', by linear_combination h⟩
+    · exact (hac rfl).elim
+    · rcases lt_trichotomy b c with hbc' | rfl | hcb'
+      · exact ⟨b, c, a, hb, hbc', hca', by linear_combination h⟩
+      · exact (hbc rfl).elim
+      · exact ⟨c, b, a, hc, hcb', hba', by linear_combination h⟩
+
+private lemma one_dup_to_distinct {n u v : ℕ} (hn : 3 ≤ n) (hu : 0 < u) (hv : 0 < v)
+    (huv : u ≠ v) (h : (4 / n : ℚ) = 1 / u + 2 / v) : ErdosStrausDistinctSol n := by
+  have hn0 : (n : ℚ) ≠ 0 := by positivity
+  have hu0 : (u : ℚ) ≠ 0 := by positivity
+  have hv0 : (v : ℚ) ≠ 0 := by positivity
+  rcases Nat.even_or_odd' v with ⟨r, rfl | rfl⟩
+  · have hr : 0 < r := by omega
+    have hr0 : (r : ℚ) ≠ 0 := by positivity
+    have h2 : (4 / n : ℚ) = 1 / u + 1 / r := by
+      rw [h]; push_cast; field_simp
+    rcases eq_or_ne u r with rfl | hur
+    · have hnr : n = 2 * u := by
+        have hq : (4 * u : ℚ) = 2 * n := by field_simp at h2; linarith
+        have hnat : 4 * u = 2 * n := by exact_mod_cast hq
+        omega
+      have hu2 : 2 ≤ u := by omega
+      refine ⟨u, u + 1, u * (u + 1), by omega, by omega, by nlinarith, ?_⟩
+      subst hnr
+      have hu1 : (u + 1 : ℚ) ≠ 0 := by positivity
+      push_cast; field_simp; ring
+    · have hsym : ∃ a b : ℕ, 1 ≤ a ∧ a < b ∧ (4 / n : ℚ) = 1 / a + 1 / b := by
+        rcases lt_trichotomy u r with hlt | rfl | hgt
+        · exact ⟨u, r, hu, hlt, h2⟩
+        · exact (hur rfl).elim
+        · exact ⟨r, u, hr, hgt, by linear_combination h2⟩
+      rcases hsym with ⟨a, b, ha, hab, hab_eq⟩
+      have hb2 : 2 ≤ b := by omega
+      have hb0 : (b : ℚ) ≠ 0 := by positivity
+      have hb1 : (b + 1 : ℚ) ≠ 0 := by positivity
+      refine ⟨a, b + 1, b * (b + 1), ha, by omega, by nlinarith, ?_⟩
+      rw [hab_eq]; push_cast; field_simp; ring
+  · have hr : 1 ≤ r := by
+      by_contra hr0
+      have hr_eq : r = 0 := by omega
+      subst hr_eq
+      have hq : (4 * u : ℚ) = n * (1 + 2 * u) := by
+        simp at h; field_simp at h; linarith
+      have hnat : 4 * u = n * (1 + 2 * u) := by exact_mod_cast hq
+      nlinarith
+    have hr1_pos : 0 < r + 1 := by omega
+    have hprod_pos : 0 < (r + 1) * (2 * r + 1) := by positivity
+    have hsplit : (4 / n : ℚ) = 1 / u + 1 / (r + 1 : ℕ) + 1 / ((r + 1) * (2 * r + 1) : ℕ) := by
+      rw [h]
+      have h1 : (r + 1 : ℚ) ≠ 0 := by positivity
+      have h2 : (2 * r + 1 : ℚ) ≠ 0 := by positivity
+      push_cast; field_simp; ring
+    refine distinct_of_pairwise hu hr1_pos hprod_pos ?_ ?_ (by nlinarith) hsplit
+    · rintro rfl
+      have h1 : (r + 1 : ℚ) ≠ 0 := by positivity
+      have h2 : (2 * r + 1 : ℚ) ≠ 0 := by positivity
+      have hq : (4 * (r + 1) * (2 * r + 1) : ℚ) = n * (4 * r + 3) := by
+        push_cast at h ⊢; field_simp at h; linarith
+      have hnat : (4 * (r + 1) * (2 * r + 1) : ℤ) = n * (4 * r + 3) := by exact_mod_cast hq
+      have hdvd : (4 * r + 3) ∣ 1 := Int.ofNat_dvd.mp ⟨(4 * r + 3 : ℤ) - 2 * n, by
+        push_cast; nlinarith⟩
+      have := Nat.le_of_dvd (by norm_num) hdvd
+      omega
+    · rintro rfl
+      have h1 : (r + 1 : ℚ) ≠ 0 := by positivity
+      have h2 : (2 * r + 1 : ℚ) ≠ 0 := by positivity
+      have hq : (4 * (r + 1) * (2 * r + 1) : ℚ) = n * (2 * r + 3) := by
+        push_cast at h ⊢; field_simp at h; linarith
+      have hnat : (4 * (r + 1) * (2 * r + 1) : ℤ) = n * (2 * r + 3) := by exact_mod_cast hq
+      have hdvd : (2 * r + 3) ∣ 4 := Int.ofNat_dvd.mp ⟨(n : ℤ) - 4 * r, by
+        push_cast; nlinarith⟩
+      have := Nat.le_of_dvd (by norm_num) hdvd
+      omega
+
+private lemma sol_to_distinct {n : ℕ} (hn : 3 ≤ n) (hsol : ErdosStrausSol n) :
+    ErdosStrausDistinctSol n := by
+  rcases hsol with ⟨a, b, c, ha, hb, hc, h⟩
+  by_cases hab : a = b
+  · subst hab
+    by_cases hac : a = c
+    · subst hac
+      have hn0 : (n : ℚ) ≠ 0 := by positivity
+      have ha0 : (a : ℚ) ≠ 0 := by positivity
+      have hq : (4 * a : ℚ) = 3 * n := by field_simp at h; linarith
+      have hnat : 4 * a = 3 * n := by exact_mod_cast hq
+      obtain ⟨m, rfl⟩ : 4 ∣ n := ⟨n / 4, by omega⟩
+      have hm : 1 ≤ m := by omega
+      have hm0 : (m : ℚ) ≠ 0 := by positivity
+      refine ⟨2 * m, 3 * m, 6 * m, by omega, by omega, by omega, ?_⟩
+      push_cast; field_simp; ring
+    · exact one_dup_to_distinct hn hc ha (Ne.symm hac) (by linear_combination h)
+  · by_cases hac : a = c
+    · subst hac
+      exact one_dup_to_distinct hn hb ha (Ne.symm hab) (by linear_combination h)
+    · by_cases hbc : b = c
+      · subst hbc
+        exact one_dup_to_distinct hn ha hb hab (by linear_combination h)
+      · exact distinct_of_pairwise ha hb hc hab hac hbc h
+
+private lemma sol_le_10000 (n : ℕ) (hn2 : 2 ≤ n) (hn10000 : n ≤ 10000) : ErdosStrausSol n := by
+  by_cases hmod : n % 840 ∈ ({1, 121, 169, 289, 361, 529} : Finset ℕ)
+  · set q := n / 840
+    set r := n % 840
+    have hq : q < 12 := by omega
+    have hn_qr : n = 840 * q + r := by omega
+    have hr_mem : r = 1 ∨ r = 121 ∨ r = 169 ∨ r = 289 ∨ r = 361 ∨ r = 529 := by
+      simpa only [Finset.mem_insert, Finset.mem_singleton] using hmod
+    interval_cases q
+    · rcases hr_mem with hr | hr | hr | hr | hr | hr
+      · omega
+      · rw [show n = 121 by omega]; exact sol_small_dvd 11 (by norm_num)
+      · rw [show n = 169 by omega]; exact sol_small_dvd 13 (by norm_num)
+      · rw [show n = 289 by omega]; exact sol_small_dvd 17 (by norm_num)
+      · rw [show n = 361 by omega]; exact sol_small_dvd 19 (by norm_num)
+      · rw [show n = 529 by omega]; exact sol_small_dvd 23 (by norm_num)
+    · rcases hr_mem with hr | hr | hr | hr | hr | hr
+      · rw [show n = 841 by omega]; exact sol_small_dvd 29 (by norm_num)
+      · rw [show n = 961 by omega]; exact sol_small_dvd 31 (by norm_num)
+      · rw [show n = 1009 by omega]; exact sol_witness 253 85096 1974822872 (by norm_num)
+      · rw [show n = 1129 by omega]; exact sol_witness 285 29260 99103620 (by norm_num)
+      · rw [show n = 1201 by omega]; exact sol_witness 306 15980 172727820 (by norm_num)
+      · rw [show n = 1369 by omega]; exact sol_small_dvd 37 (by norm_num)
+    · rcases hr_mem with hr | hr | hr | hr | hr | hr
+      · rw [show n = 1681 by omega]; exact sol_small_dvd 41 (by norm_num)
+      · rw [show n = 1801 by omega]; exact sol_witness 451 270754 19992746114 (by norm_num)
+      · rw [show n = 1849 by omega]; exact sol_small_dvd 43 (by norm_num)
+      · rw [show n = 1969 by omega]; exact sol_small_dvd 11 (by norm_num)
+      · rw [show n = 2041 by omega]; exact sol_small_dvd 13 (by norm_num)
+      · rw [show n = 2209 by omega]; exact sol_small_dvd 47 (by norm_num)
+    · rcases hr_mem with hr | hr | hr | hr | hr | hr
+      · rw [show n = 2521 by omega]; exact sol_witness 636 69748 131876031 (by norm_num)
+      · rw [show n = 2641 by omega]; exact sol_small_dvd 19 (by norm_num)
+      · rw [show n = 2689 by omega]; exact sol_witness 676 121186 8472598004 (by norm_num)
+      · rw [show n = 2809 by omega]; exact sol_small_dvd 53 (by norm_num)
+      · rw [show n = 2881 by omega]; exact sol_small_dvd 43 (by norm_num)
+      · rw [show n = 3049 by omega]; exact sol_witness 765 212058 3232824210 (by norm_num)
+    · rcases hr_mem with hr | hr | hr | hr | hr | hr
+      · rw [show n = 3361 by omega]; exact sol_witness 841 942210 91836266490 (by norm_num)
+      · rw [show n = 3481 by omega]; exact sol_small_dvd 59 (by norm_num)
+      · rw [show n = 3529 by omega]; exact sol_witness 884 445666 53473680676 (by norm_num)
+      · rw [show n = 3649 by omega]; exact sol_small_dvd 41 (by norm_num)
+      · rw [show n = 3721 by omega]; exact sol_small_dvd 61 (by norm_num)
+      · rw [show n = 3889 by omega]; exact sol_witness 975 344708 100542705900 (by norm_num)
+    · rcases hr_mem with hr | hr | hr | hr | hr | hr
+      · rw [show n = 4201 by omega]; exact sol_witness 1053 402246 1689835446 (by norm_num)
+      · rw [show n = 4321 by omega]; exact sol_small_dvd 29 (by norm_num)
+      · rw [show n = 4369 by omega]; exact sol_small_dvd 17 (by norm_num)
+      · rw [show n = 4489 by omega]; exact sol_small_dvd 67 (by norm_num)
+      · rw [show n = 4561 by omega]; exact sol_witness 1143 473964 6485249412 (by norm_num)
+      · rw [show n = 4729 by omega]; exact sol_witness 1185 509550 2409661950 (by norm_num)
+    · rcases hr_mem with hr | hr | hr | hr | hr | hr
+      · rw [show n = 5041 by omega]; exact sol_small_dvd 71 (by norm_num)
+      · rw [show n = 5161 by omega]; exact sol_small_dvd 13 (by norm_num)
+      · rw [show n = 5209 by omega]; exact sol_witness 1305 617990 28971989190 (by norm_num)
+      · rw [show n = 5329 by omega]; exact sol_small_dvd 73 (by norm_num)
+      · rw [show n = 5401 by omega]; exact sol_small_dvd 11 (by norm_num)
+      · rw [show n = 5569 by omega]; exact sol_witness 1394 1109029 506446965082 (by norm_num)
+    · rcases hr_mem with hr | hr | hr | hr | hr | hr
+      · rw [show n = 5881 by omega]; exact sol_witness 1473 787564 13894991652 (by norm_num)
+      · rw [show n = 6001 by omega]; exact sol_small_dvd 17 (by norm_num)
+      · rw [show n = 6049 by omega]; exact sol_small_dvd 23 (by norm_num)
+      · rw [show n = 6169 by omega]; exact sol_small_dvd 31 (by norm_num)
+      · rw [show n = 6241 by omega]; exact sol_small_dvd 79 (by norm_num)
+      · rw [show n = 6409 by omega]; exact sol_small_dvd 13 (by norm_num)
+    · rcases hr_mem with hr | hr | hr | hr | hr | hr
+      · rw [show n = 6721 by omega]; exact sol_small_dvd 11 (by norm_num)
+      · rw [show n = 6841 by omega]; exact sol_witness 1711 3901660 1574784107540 (by norm_num)
+      · rw [show n = 6889 by omega]; exact sol_small_dvd 83 (by norm_num)
+      · rw [show n = 7009 by omega]; exact sol_small_dvd 43 (by norm_num)
+      · rw [show n = 7081 by omega]; exact sol_small_dvd 73 (by norm_num)
+      · rw [show n = 7249 by omega]; exact sol_small_dvd 11 (by norm_num)
+    · rcases hr_mem with hr | hr | hr | hr | hr | hr
+      · rw [show n = 7561 by omega]; exact sol_witness 1895 754210 5702581810 (by norm_num)
+      · rw [show n = 7681 by omega]; exact sol_witness 1921 4918406 4268945242918 (by norm_num)
+      · rw [show n = 7729 by omega]; exact sol_small_dvd 59 (by norm_num)
+      · rw [show n = 7849 by omega]; exact sol_small_dvd 47 (by norm_num)
+      · rw [show n = 7921 by omega]; exact sol_small_dvd 89 (by norm_num)
+      · rw [show n = 8089 by omega]; exact sol_witness 2023 5454688 5250633576608 (by norm_num)
+    · rcases hr_mem with hr | hr | hr | hr | hr | hr
+      · rw [show n = 8401 by omega]; exact sol_small_dvd 31 (by norm_num)
+      · rw [show n = 8521 by omega]; exact sol_witness 2132 2595255 3626723528220 (by norm_num)
+      · rw [show n = 8569 by omega]; exact sol_small_dvd 11 (by norm_num)
+      · rw [show n = 8689 by omega]; exact sol_witness 2173 6293746 2898377026682 (by norm_num)
+      · rw [show n = 8761 by omega]; exact sol_witness 2193 1746660 86714100140 (by norm_num)
+      · rw [show n = 8929 by omega]; exact sol_witness 2233 6646156 12046735965572 (by norm_num)
+    · rcases hr_mem with hr | hr | hr | hr | hr | hr
+      · rw [show n = 9241 by omega]; exact sol_witness 2312 3052180 958976642920 (by norm_num)
+      · rw [show n = 9361 by omega]; exact sol_small_dvd 11 (by norm_num)
+      · rw [show n = 9409 by omega]; exact sol_small_dvd 97 (by norm_num)
+      · rw [show n = 9529 by omega]; exact sol_small_dvd 13 (by norm_num)
+      · rw [show n = 9601 by omega]; exact sol_witness 2405 1216930 898749610 (by norm_num)
+      · rw [show n = 9769 by omega]; exact sol_witness 2444 3410784 1566037598112 (by norm_num)
+  · exact sol_mordell840 hn2 hmod
+
+/-- Verification of the Erdős–Straus conjecture up to `10,000`:
+1. Every integer `2 ≤ n ≤ 10000` admits a positive unit-fraction decomposition
+   `4 / n = 1 / x + 1 / y + 1 / z`.
+2. Every integer `3 ≤ n ≤ 10000` admits a decomposition with strictly increasing denominators
+   `1 ≤ x < y < z`. -/
+theorem erdosStraus_le_10000 :
+    (∀ n : ℕ, 2 ≤ n → n ≤ 10000 → ErdosStrausSol n) ∧
+    (∀ n : ℕ, 3 ≤ n → n ≤ 10000 → ErdosStrausDistinctSol n) :=
+  ⟨sol_le_10000, fun n hn3 hn10000 => sol_to_distinct hn3 (sol_le_10000 n (by omega) hn10000)⟩
+\end{Verbatim}
+
+\subsection*{\texttt{erdosStraus\_odd\_square\_obstruction}}
+File \texttt{ErdosStraus/SquareObstruction.lean}; accepted by Mack's strict verifier (\texttt{verify\_lean}), with no \texttt{sorry} and only the standard axioms.
+\paragraph{Statement.}
+\begin{Verbatim}[fontsize=\small,frame=single,breaklines]
+import Mathlib
+
+/-- `IsTypeISol n x y z` holds when `(x, y, z)` is a positive Type I solution to
+`4 / n = 1 / x + 1 / y + 1 / z`: `x` and `y` are coprime to `n`, and `n` divides `z`. -/
+def IsTypeISol (n x y z : ℕ) : Prop :=
+  0 < x ∧ 0 < y ∧ 0 < z ∧
+    (4 / n : ℚ) = 1 / x + 1 / y + 1 / z ∧
+    Nat.Coprime x n ∧ Nat.Coprime y n ∧ n ∣ z
+
+/-- `IsTypeIISol n x y z` holds when `(x, y, z)` is a positive Type II solution to
+`4 / n = 1 / x + 1 / y + 1 / z`: `x` is coprime to `n`, and `n` divides both `y` and `z`. -/
+def IsTypeIISol (n x y z : ℕ) : Prop :=
+  0 < x ∧ 0 < y ∧ 0 < z ∧
+    (4 / n : ℚ) = 1 / x + 1 / y + 1 / z ∧
+    Nat.Coprime x n ∧ n ∣ y ∧ n ∣ z
+
+/-- **Elsholtz–Tao / Mordell Odd-Square Obstruction**:
+1. For every odd prime `p`, every positive solution `(x, y, z)` to `4 / p = 1 / x + 1 / y + 1 / z`
+   is, up to permuting `(x, y, z)`, either a Type I solution (two denominators coprime to `p`
+   and one divisible by `p`) or a Type II solution (one denominator coprime to `p` and two
+   divisible by `p`).
+2. In contrast, when `n = m ^ 2` is any odd perfect square (`m % 2 = 1`), there are **no**
+   Type I or Type II solutions (`¬ IsTypeISol (m ^ 2) x y z` and `¬ IsTypeIISol (m ^ 2) x y z`). -/
+theorem erdosStraus_odd_square_obstruction :
+    (∀ p x y z : ℕ, Nat.Prime p → p ≠ 2 → 0 < x → 0 < y → 0 < z →
+      (4 / p : ℚ) = 1 / x + 1 / y + 1 / z →
+      (IsTypeISol p x y z ∨ IsTypeISol p x z y ∨ IsTypeISol p y z x) ∨
+      (IsTypeIISol p x y z ∨ IsTypeIISol p y x z ∨ IsTypeIISol p z x y)) ∧
+    (∀ m x y z : ℕ, m % 2 = 1 →
+      ¬ IsTypeISol (m ^ 2) x y z ∧ ¬ IsTypeIISol (m ^ 2) x y z) := by
+  sorry
+\end{Verbatim}
+\paragraph{Proof.}
+\begin{Verbatim}[fontsize=\small,frame=single,breaklines]
+import Mathlib
+
+/-- `IsTypeISol n x y z` holds when `(x, y, z)` is a positive Type I solution to
+`4 / n = 1 / x + 1 / y + 1 / z`: `x` and `y` are coprime to `n`, and `n` divides `z`. -/
+def IsTypeISol (n x y z : ℕ) : Prop :=
+  0 < x ∧ 0 < y ∧ 0 < z ∧
+    (4 / n : ℚ) = 1 / x + 1 / y + 1 / z ∧
+    Nat.Coprime x n ∧ Nat.Coprime y n ∧ n ∣ z
+
+/-- `IsTypeIISol n x y z` holds when `(x, y, z)` is a positive Type II solution to
+`4 / n = 1 / x + 1 / y + 1 / z`: `x` is coprime to `n`, and `n` divides both `y` and `z`. -/
+def IsTypeIISol (n x y z : ℕ) : Prop :=
+  0 < x ∧ 0 < y ∧ 0 < z ∧
+    (4 / n : ℚ) = 1 / x + 1 / y + 1 / z ∧
+    Nat.Coprime x n ∧ n ∣ y ∧ n ∣ z
+
+private lemma clear_denom {n x y z : ℕ} (hn : 0 < n) (hx : 0 < x) (hy : 0 < y) (hz : 0 < z)
+    (hq : (4 / n : ℚ) = 1 / x + 1 / y + 1 / z) :
+    4 * x * y * z = n * (x * y + x * z + y * z) := by
+  have hn0 : (n : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+  have hx0 : (x : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+  have hy0 : (y : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+  have hz0 : (z : ℚ) ≠ 0 := Nat.cast_ne_zero.mpr (by omega)
+  have hclear : (4 * x * y * z : ℚ) = (n * (x * y + x * z + y * z) : ℚ) := by
+    field_simp at hq ⊢
+    linarith
+  exact_mod_cast hclear
+
+private lemma odd_prime_classification {p x y z : ℕ} (hp : Nat.Prime p) (hp2 : p ≠ 2)
+    (hx : 0 < x) (hy : 0 < y) (hz : 0 < z)
+    (hq : (4 / p : ℚ) = 1 / x + 1 / y + 1 / z) :
+    (IsTypeISol p x y z ∨ IsTypeISol p x z y ∨ IsTypeISol p y z x) ∨
+    (IsTypeIISol p x y z ∨ IsTypeIISol p y x z ∨ IsTypeIISol p z x y) := by
+  have hpoly := clear_denom hp.pos hx hy hz hq
+  have hp_not_dvd_two : ¬ (p ∣ 2) := by
+    intro hd
+    rcases (Nat.Prime.dvd_iff_eq Nat.prime_two hp.ne_one).mp hd with rfl
+    exact hp2 rfl
+  have hp_not_dvd_four : ¬ (p ∣ 4) := by
+    intro hd
+    have h22 : 4 = 2 * 2 := rfl
+    rw [h22] at hd
+    rcases hp.dvd_mul.mp hd with h2 | h2 <;> exact hp_not_dvd_two h2
+  have hdvd_xyz : p ∣ x * y * z := by
+    have hdvd4 : p ∣ 4 * (x * y * z) := by
+      refine ⟨x * y + x * z + y * z, ?_⟩
+      linarith
+    rcases hp.dvd_mul.mp hdvd4 with h4 | hxyz
+    · exact absurd h4 hp_not_dvd_four
+    · exact hxyz
+  have h_some : p ∣ x ∨ p ∣ y ∨ p ∣ z := by
+    rcases hp.dvd_mul.mp hdvd_xyz with hxy | hz_dvd
+    · rcases hp.dvd_mul.mp hxy with hx_dvd | hy_dvd
+      · exact Or.inl hx_dvd
+      · exact Or.inr (Or.inl hy_dvd)
+    · exact Or.inr (Or.inr hz_dvd)
+  have h_not_all : ¬ (p ∣ x ∧ p ∣ y ∧ p ∣ z) := by
+    rintro ⟨⟨x', rfl⟩, ⟨y', rfl⟩, ⟨z', rfl⟩⟩
+    have hx' : 0 < x' := Nat.pos_of_mul_pos_left hx
+    have hy' : 0 < y' := Nat.pos_of_mul_pos_left hy
+    have hz' : 0 < z' := Nat.pos_of_mul_pos_left hz
+    have hp3 : 0 < p ^ 3 := pow_pos hp.pos 3
+    have hred : 4 * (x' * y' * z') * p ^ 3 = (x' * y' + x' * z' + y' * z') * p ^ 3 := by
+      linear_combination hpoly
+    have hsmall : 4 * (x' * y' * z') = x' * y' + x' * z' + y' * z' :=
+      Nat.eq_of_mul_eq_mul_right hp3 hred
+    have hle1 : x' * y' ≤ x' * y' * z' := Nat.le_mul_of_pos_right (x' * y') hz'
+    have hle2 : x' * z' ≤ x' * y' * z' := by
+      calc x' * z' ≤ x' * z' * y' := Nat.le_mul_of_pos_right (x' * z') hy'
+        _ = x' * y' * z' := by ring
+    have hle3 : y' * z' ≤ x' * y' * z' := by
+      calc y' * z' ≤ y' * z' * x' := Nat.le_mul_of_pos_right (y' * z') hx'
+        _ = x' * y' * z' := by ring
+    have hpos_prod : 0 < x' * y' * z' := mul_pos (mul_pos hx' hy') hz'
+    omega
+  have cop_of_not_dvd : ∀ w : ℕ, ¬ (p ∣ w) → Nat.Coprime w p := by
+    intro w hw
+    exact (hp.coprime_iff_not_dvd.mpr hw).symm
+  have hq_xzy : (4 / p : ℚ) = 1 / x + 1 / z + 1 / y := by linarith
+  have hq_yzx : (4 / p : ℚ) = 1 / y + 1 / z + 1 / x := by linarith
+  have hq_yxz : (4 / p : ℚ) = 1 / y + 1 / x + 1 / z := by linarith
+  have hq_zxy : (4 / p : ℚ) = 1 / z + 1 / x + 1 / y := by linarith
+  by_cases hdx : p ∣ x <;> by_cases hdy : p ∣ y <;> by_cases hdz : p ∣ z
+  · exact absurd ⟨hdx, hdy, hdz⟩ h_not_all
+  · exact Or.inr (Or.inr (Or.inr ⟨hz, hx, hy, hq_zxy, cop_of_not_dvd z hdz, hdx, hdy⟩))
+  · exact Or.inr (Or.inr (Or.inl ⟨hy, hx, hz, hq_yxz, cop_of_not_dvd y hdy, hdx, hdz⟩))
+  · exact Or.inl (Or.inr (Or.inr ⟨hy, hz, hx, hq_yzx, cop_of_not_dvd y hdy, cop_of_not_dvd z hdz, hdx⟩))
+  · exact Or.inr (Or.inl ⟨hx, hy, hz, hq, cop_of_not_dvd x hdx, hdy, hdz⟩)
+  · exact Or.inl (Or.inr (Or.inl ⟨hx, hz, hy, hq_xzy, cop_of_not_dvd x hdx, cop_of_not_dvd z hdz, hdy⟩))
+  · exact Or.inl (Or.inl ⟨hx, hy, hz, hq, cop_of_not_dvd x hdx, cop_of_not_dvd y hdy, hdz⟩)
+  · rcases h_some with h | h | h <;> contradiction
+
+private lemma jacobi_strip_two (c A : ℕ) (hc : 0 < c) (hA : A % 2 = 1)
+    (hA8 : 2 ∣ c → A % 8 = 7) :
+    ∃ c₀ : ℕ, 0 < c₀ ∧ c₀ % 2 = 1 ∧ c₀ ∣ c ∧ jacobiSym (c : ℤ) A = jacobiSym (c₀ : ℤ) A := by
+  induction c using Nat.strong_induction_on with
+  | ind c ih =>
+    by_cases hc2 : c % 2 = 1
+    · exact ⟨c, hc, hc2, dvd_rfl, rfl⟩
+    · have h2dvd : 2 ∣ c := by omega
+      have hc_half_pos : 0 < c / 2 := by omega
+      have hc_half_lt : c / 2 < c := Nat.div_lt_self hc (by decide)
+      have hA8_val : A % 8 = 7 := hA8 h2dvd
+      obtain ⟨c₀, hc₀_pos, hc₀_odd, hc₀_dvd, hJ⟩ :=
+        ih (c / 2) hc_half_lt hc_half_pos (fun _ => hA8_val)
+      refine ⟨c₀, hc₀_pos, hc₀_odd, dvd_trans hc₀_dvd (Nat.div_dvd_of_dvd h2dvd), ?_⟩
+      have heven : (c : ℤ) % 2 = 0 := by omega
+      have hstep := jacobiSym.even_odd (a := (c : ℤ)) (b := A) heven hA
+      have hnot35 : ¬ (A % 8 = 3 ∨ A % 8 = 5) := by omega
+      rw [if_neg hnot35] at hstep
+      have hdiv_cast : ((c : ℤ) / 2) = ((c / 2 : ℕ) : ℤ) := by omega
+      rw [← hstep, hdiv_cast, hJ]
+
+private lemma odd_sq_mod_eight {t : ℕ} (ht : t % 2 = 1) : t ^ 2 % 8 = 1 := by
+  have hk : t = 2 * (t / 2) + 1 := by omega
+  obtain ⟨m, hm⟩ := Nat.even_mul_succ_self (t / 2)
+  have hsq : t ^ 2 = 8 * m + 1 := by
+    rw [hk]
+    have : (2 * (t / 2) + 1) ^ 2 = 4 * ((t / 2) * (t / 2 + 1)) + 1 := by ring
+    rw [this, hm]
+    ring
+  omega
+
+private lemma master_jacobi_obstruction {t c M N A B : ℕ}
+    (ht : t % 2 = 1) (hc : 0 < c) (hM : 0 < M) (hA : 0 < A)
+    (hsum : A + t ^ 2 = 4 * c * N)
+    (hprod : A * B = t ^ 4 + 4 * c * M ^ 2)
+    (hcop : Nat.Coprime A t) : False := by
+  have ht2_mod8 : t ^ 2 % 8 = 1 := odd_sq_mod_eight ht
+  have hsum4 : A + t ^ 2 = 4 * (c * N) := by linear_combination hsum
+  have hA4 : A % 4 = 3 := by omega
+  have hA2 : A % 2 = 1 := by omega
+  have hA_odd : Odd A := Nat.odd_iff.mpr hA2
+  have hA8_cond : 2 ∣ c → A % 8 = 7 := by
+    rintro ⟨c', rfl⟩
+    have hsum8 : A + t ^ 2 = 8 * (c' * N) := by linear_combination hsum
+    omega
+  -- Step 1: Coprimality of `t^2` and `M` with `A`
+  have hcop_t2_A : Int.gcd ((t ^ 2 : ℕ) : ℤ) A = 1 := by
+    rw [Int.gcd_natCast_natCast]
+    exact (hcop.pow_right 2).symm
+  have hcop_M_A : Int.gcd (M : ℤ) A = 1 := by
+    rw [Int.gcd_natCast_natCast]
+    apply Nat.coprime_of_dvd'
+    intro p hp hpM hpA
+    have hpAB : p ∣ A * B := dvd_mul_of_dvd_left hpA B
+    have hp4cM2 : p ∣ 4 * c * M ^ 2 := by
+      refine dvd_mul_of_dvd_right ?_ (4 * c)
+      exact dvd_pow hpM (by decide)
+    have hpt4 : p ∣ t ^ 4 := (Nat.dvd_add_left hp4cM2).mp (hprod ▸ hpAB)
+    have hpt : p ∣ t := hp.dvd_of_dvd_pow hpt4
+    have hpg : p ∣ A.gcd t := Nat.dvd_gcd hpA hpt
+    rw [hcop] at hpg
+    exact hpg
+  -- Step 2: Evaluate `J(c | A) = -1` from `A * B = t^4 + 4 * c * M^2`
+  have hJ_neg_one : jacobiSym (c : ℤ) A = -1 := by
+    have hcong : (((t ^ 2 : ℕ) : ℤ) ^ 2) % (A : ℤ) = (-(4 * (c : ℤ) * (M : ℤ) ^ 2)) % (A : ℤ) := by
+      have hz : ((t ^ 2 : ℕ) : ℤ) ^ 2 - (-(4 * (c : ℤ) * (M : ℤ) ^ 2)) = (A : ℤ) * B := by
+        have hpz : ((A * B : ℕ) : ℤ) = ((t ^ 4 + 4 * c * M ^ 2 : ℕ) : ℤ) := congrArg Nat.cast hprod
+        push_cast at hpz ⊢
+        linarith
+      have hdvd : (A : ℤ) ∣ (((t ^ 2 : ℕ) : ℤ) ^ 2 - (-(4 * (c : ℤ) * (M : ℤ) ^ 2))) :=
+        ⟨B, hz⟩
+      exact Int.emod_eq_emod_iff_emod_sub_eq_zero.mpr (Int.emod_eq_zero_of_dvd hdvd)
+    have h1 : jacobiSym (((t ^ 2 : ℕ) : ℤ) ^ 2) A = 1 := jacobiSym.sq_one' hcop_t2_A
+    have h2 : jacobiSym (((t ^ 2 : ℕ) : ℤ) ^ 2) A = jacobiSym (-(4 * (c : ℤ) * (M : ℤ) ^ 2)) A :=
+      jacobiSym.mod_left' hcong
+    rw [h1] at h2
+    rw [jacobiSym.neg _ hA_odd, ZMod.χ₄_nat_three_mod_four hA4] at h2
+    rw [jacobiSym.mul_left, jacobiSym.mul_left, jacobiSym.at_four hA_odd,
+        jacobiSym.sq_one' hcop_M_A] at h2
+    linarith
+  -- Step 3: Strip factors of 2 from `c` and use Quadratic Reciprocity to get `J(c | A) = 1`
+  obtain ⟨c₀, hc₀_pos, hc₀_odd2, hc₀_dvd, hJ_strip⟩ := jacobi_strip_two c A hc hA2 hA8_cond
+  have hc₀_odd : Odd c₀ := Nat.odd_iff.mpr hc₀_odd2
+  have hcop_t_c0 : Int.gcd (t : ℤ) c₀ = 1 := by
+    rw [Int.gcd_natCast_natCast]
+    apply Nat.coprime_of_dvd'
+    intro p hp hpt hpc0
+    have hpc : p ∣ c := dvd_trans hpc0 hc₀_dvd
+    have hp4cN : p ∣ 4 * c * N := dvd_mul_of_dvd_left (dvd_mul_of_dvd_right hpc 4) N
+    have hpt2 : p ∣ t ^ 2 := dvd_pow hpt (by decide)
+    have hpA : p ∣ A := (Nat.dvd_add_left hpt2).mp (hsum.symm ▸ hp4cN)
+    have hpg : p ∣ A.gcd t := Nat.dvd_gcd hpA hpt
+    rw [hcop] at hpg
+    exact hpg
+  have hJ_A_c0 : jacobiSym (A : ℤ) c₀ = ZMod.χ₄ c₀ := by
+    rcases hc₀_dvd with ⟨q, hcq⟩
+    have hcong2 : (A : ℤ) % (c₀ : ℤ) = (-((t : ℤ) ^ 2)) % (c₀ : ℤ) := by
+      have hz : (A : ℤ) - (-((t : ℤ) ^ 2)) = (c₀ : ℤ) * (4 * q * N) := by
+        have hsz : ((A + t ^ 2 : ℕ) : ℤ) = ((4 * c * N : ℕ) : ℤ) := congrArg Nat.cast hsum
+        rw [hcq] at hsz
+        push_cast at hsz ⊢
+        linarith
+      exact Int.emod_eq_emod_iff_emod_sub_eq_zero.mpr (Int.emod_eq_zero_of_dvd ⟨4 * q * N, hz⟩)
+    rw [jacobiSym.mod_left' hcong2, jacobiSym.neg _ hc₀_odd, jacobiSym.sq_one' hcop_t_c0, mul_one]
+  have hJ_pos_one : jacobiSym (c₀ : ℤ) A = 1 := by
+    have hc0_mod4 : c₀ % 4 = 1 ∨ c₀ % 4 = 3 := by omega
+    rcases hc0_mod4 with hc1 | hc3
+    · rw [jacobiSym.quadratic_reciprocity_one_mod_four hc1 hA_odd, hJ_A_c0,
+          ZMod.χ₄_nat_one_mod_four hc1]
+    · rw [jacobiSym.quadratic_reciprocity_three_mod_four hc3 hA4, hJ_A_c0,
+          ZMod.χ₄_nat_three_mod_four hc3]
+      norm_num
+  linarith
+
+private lemma not_type_I_odd_sq {m x y z : ℕ} (hm : m % 2 = 1) :
+    ¬ IsTypeISol (m ^ 2) x y z := by
+  rintro ⟨hx, hy, hz, hq, hcopx, hcopy, ⟨w, rfl⟩⟩
+  have hm_pos : 0 < m := by omega
+  have hm2_pos : 0 < m ^ 2 := pow_pos hm_pos 2
+  have hw_pos : 0 < w := Nat.pos_of_mul_pos_left hz
+  have hpoly := clear_denom hm2_pos hx hy hz hq
+  have hstep1 : 4 * w * x * y = x * y + m ^ 2 * w * (x + y) := by
+    apply Nat.eq_of_mul_eq_mul_left hm2_pos
+    linear_combination hpoly
+  let g := Nat.gcd x y
+  have hg_pos : 0 < g := Nat.gcd_pos_of_pos_left y hx
+  let u := x / g
+  let v := y / g
+  have hx_eq : x = g * u := (Nat.mul_div_cancel' (Nat.gcd_dvd_left x y)).symm
+  have hy_eq : y = g * v := (Nat.mul_div_cancel' (Nat.gcd_dvd_right x y)).symm
+  have huv_cop : Nat.Coprime u v := Nat.coprime_div_gcd_div_gcd hg_pos
+  have hu_pos : 0 < u := Nat.pos_of_mul_pos_left (hx_eq ▸ hx)
+  have hv_pos : 0 < v := Nat.pos_of_mul_pos_left (hy_eq ▸ hy)
+  have hstep2 : 4 * w * g * u * v = g * u * v + m ^ 2 * w * (u + v) := by
+    apply Nat.eq_of_mul_eq_mul_left hg_pos
+    have hsub := hstep1
+    rw [hx_eq, hy_eq] at hsub
+    linear_combination hsub
+  have huv_dvd_w : u * v ∣ w := by
+    have hdvd_prod : u * v ∣ m ^ 2 * (u + v) * w := by
+      refine ⟨(4 * w - 1) * g, ?_⟩
+      have hw1 : 1 ≤ 4 * w := by omega
+      have h2z : (4 * (w : ℤ) * g * u * v) = g * u * v + (m : ℤ) ^ 2 * w * (u + v) := by
+        exact_mod_cast hstep2
+      zify [hw1]
+      linear_combination -h2z
+    have hu_cop_m2 : Nat.Coprime u (m ^ 2) :=
+      hcopx.coprime_dvd_left ⟨g, by rw [hx_eq, mul_comm]⟩
+    have hv_cop_m2 : Nat.Coprime v (m ^ 2) :=
+      hcopy.coprime_dvd_left ⟨g, by rw [hy_eq, mul_comm]⟩
+    have huv_cop_m2 : Nat.Coprime (u * v) (m ^ 2) := hu_cop_m2.mul_left hv_cop_m2
+    have hu_cop_sum : Nat.Coprime u (u + v) := (Nat.coprime_self_add_right).mpr huv_cop
+    have hv_cop_sum : Nat.Coprime v (u + v) := (Nat.coprime_add_self_right).mpr huv_cop.symm
+    have huv_cop_sum : Nat.Coprime (u * v) (u + v) := hu_cop_sum.mul_left hv_cop_sum
+    exact (huv_cop_m2.mul_right huv_cop_sum).dvd_of_dvd_mul_left hdvd_prod
+  rcases huv_dvd_w with ⟨c, rfl⟩
+  have hc_pos : 0 < c := Nat.pos_of_mul_pos_left hw_pos
+  have hstep3 : 4 * c * g * u * v = g + m ^ 2 * c * (u + v) := by
+    apply Nat.eq_of_mul_eq_mul_left (mul_pos hu_pos hv_pos)
+    linear_combination hstep2
+  have hlt_k : m ^ 2 * (u + v) < 4 * g * u * v := by
+    apply Nat.lt_of_mul_lt_mul_left (a := c)
+    have h3' : c * (4 * g * u * v) = g + c * (m ^ 2 * (u + v)) := by linear_combination hstep3
+    omega
+  let k := 4 * g * u * v - m ^ 2 * (u + v)
+  have hk_pos : 0 < k := by dsimp [k]; omega
+  have hg_eq : g = c * k := by
+    have hle_k : m ^ 2 * (u + v) ≤ 4 * g * u * v := le_of_lt hlt_k
+    have h3z : (4 * (c : ℤ) * g * u * v) = g + (m : ℤ) ^ 2 * c * (u + v) := by
+      exact_mod_cast hstep3
+    dsimp [k]
+    zify [hle_k]
+    linear_combination -h3z
+  have hstep4 : 4 * c * k * u * v = k + m ^ 2 * (u + v) := by
+    apply Nat.eq_of_mul_eq_mul_left hc_pos
+    have hsub := hstep3
+    rw [hg_eq] at hsub
+    linear_combination hsub
+  have hA_gt : m ^ 2 < 4 * c * k * u := by
+    apply Nat.lt_of_mul_lt_mul_right (a := v)
+    have h4' : (4 * c * k * u) * v = k + m ^ 2 * u + m ^ 2 * v := by linear_combination hstep4
+    omega
+  have hB_gt : m ^ 2 < 4 * c * k * v := by
+    apply Nat.lt_of_mul_lt_mul_right (a := u)
+    have h4' : (4 * c * k * v) * u = k + m ^ 2 * v + m ^ 2 * u := by linear_combination hstep4
+    omega
+  let A := 4 * c * k * u - m ^ 2
+  let B := 4 * c * k * v - m ^ 2
+  have hA_pos : 0 < A := by dsimp [A]; omega
+  have hsum : A + m ^ 2 = 4 * c * (k * u) := by
+    have hleA : m ^ 2 ≤ 4 * c * k * u := le_of_lt hA_gt
+    dsimp [A]
+    zify [hleA]
+    ring
+  have hprod : A * B = m ^ 4 + 4 * c * k ^ 2 := by
+    have hleA : m ^ 2 ≤ 4 * c * k * u := le_of_lt hA_gt
+    have hleB : m ^ 2 ≤ 4 * c * k * v := le_of_lt hB_gt
+    have h4z : (4 * (c : ℤ) * k * u * v) = k + (m : ℤ) ^ 2 * (u + v) := by exact_mod_cast hstep4
+    dsimp [A, B]
+    zify [hleA, hleB]
+    linear_combination (4 * (c : ℤ) * k) * h4z
+  have hcop_A_m : Nat.Coprime A m := by
+    have hx_cop_m : Nat.Coprime x m :=
+      Nat.Coprime.coprime_dvd_right (dvd_pow_self m (by decide)) hcopx
+    have h4_cop_m : Nat.Coprime 4 m := by
+      have h2_cop_m : Nat.Coprime 2 m := Nat.prime_two.coprime_iff_not_dvd.mpr (by omega)
+      simpa using h2_cop_m.pow_left 2
+    have h4x_cop_m : Nat.Coprime (4 * c * k * u) m := by
+      have hxeq : 4 * c * k * u = 4 * x := by rw [hx_eq, hg_eq]; ring
+      rw [hxeq]
+      exact h4_cop_m.mul_left hx_cop_m
+    apply Nat.coprime_of_dvd'
+    intro p hp hpA hpm
+    have hpm2 : p ∣ m ^ 2 := dvd_pow hpm (by decide)
+    have hp_sum : p ∣ A + m ^ 2 := dvd_add hpA hpm2
+    have hp4cku : p ∣ 4 * c * k * u := by
+      have hsum_eq : A + m ^ 2 = 4 * c * k * u := by linear_combination hsum
+      rwa [← hsum_eq]
+    have hpg : p ∣ (4 * c * k * u).gcd m := Nat.dvd_gcd hp4cku hpm
+    rw [h4x_cop_m] at hpg
+    exact hpg
+  exact master_jacobi_obstruction hm hc_pos hk_pos hA_pos hsum hprod hcop_A_m
+
+private lemma not_type_II_odd_sq {m x y z : ℕ} (hm : m % 2 = 1) :
+    ¬ IsTypeIISol (m ^ 2) x y z := by
+  rintro ⟨hx, hy, hz, hq, hcopx, ⟨y', rfl⟩, ⟨z', rfl⟩⟩
+  have hm_pos : 0 < m := by omega
+  have hm2_pos : 0 < m ^ 2 := pow_pos hm_pos 2
+  have hm4_pos : 0 < m ^ 4 := pow_pos hm_pos 4
+  have hy'_pos : 0 < y' := Nat.pos_of_mul_pos_left hy
+  have hz'_pos : 0 < z' := Nat.pos_of_mul_pos_left hz
+  have hpoly := clear_denom hm2_pos hx hy hz hq
+  have hstep1 : 4 * x * y' * z' = x * (y' + z') + m ^ 2 * y' * z' := by
+    apply Nat.eq_of_mul_eq_mul_left hm4_pos
+    linear_combination hpoly
+  let g := Nat.gcd y' z'
+  have hg_pos : 0 < g := Nat.gcd_pos_of_pos_left z' hy'_pos
+  let a := y' / g
+  let b := z' / g
+  have hy'_eq : y' = g * a := (Nat.mul_div_cancel' (Nat.gcd_dvd_left y' z')).symm
+  have hz'_eq : z' = g * b := (Nat.mul_div_cancel' (Nat.gcd_dvd_right y' z')).symm
+  have hab_cop : Nat.Coprime a b := Nat.coprime_div_gcd_div_gcd hg_pos
+  have ha_pos : 0 < a := Nat.pos_of_mul_pos_left (hy'_eq ▸ hy'_pos)
+  have hb_pos : 0 < b := Nat.pos_of_mul_pos_left (hz'_eq ▸ hz'_pos)
+  have hstep2 : 4 * x * g * a * b = x * (a + b) + m ^ 2 * g * a * b := by
+    apply Nat.eq_of_mul_eq_mul_left hg_pos
+    have hsub := hstep1
+    rw [hy'_eq, hz'_eq] at hsub
+    linear_combination hsub
+  have hab_dvd_x : a * b ∣ x := by
+    have hm2_lt_4x : m ^ 2 < 4 * x := by
+      apply Nat.lt_of_mul_lt_mul_right (a := g * a * b)
+      have hpos_xab : 0 < x * (a + b) := mul_pos hx (by omega)
+      have h2' : (4 * x) * (g * a * b) = x * (a + b) + (m ^ 2) * (g * a * b) := by
+        linear_combination hstep2
+      omega
+    have hdvd_prod : a * b ∣ (a + b) * x := by
+      refine ⟨(4 * x - m ^ 2) * g, ?_⟩
+      have hle : m ^ 2 ≤ 4 * x := le_of_lt hm2_lt_4x
+      have h2z : (4 * (x : ℤ) * g * a * b) = x * (a + b) + (m : ℤ) ^ 2 * g * a * b := by
+        exact_mod_cast hstep2
+      zify [hle]
+      linear_combination -h2z
+    have ha_cop_sum : Nat.Coprime a (a + b) := (Nat.coprime_self_add_right).mpr hab_cop
+    have hb_cop_sum : Nat.Coprime b (a + b) := (Nat.coprime_add_self_right).mpr hab_cop.symm
+    exact (ha_cop_sum.mul_left hb_cop_sum).dvd_of_dvd_mul_left hdvd_prod
+  rcases hab_dvd_x with ⟨c, rfl⟩
+  have hc_pos : 0 < c := Nat.pos_of_mul_pos_left hx
+  have hstep3 : 4 * c * g * a * b = c * (a + b) + m ^ 2 * g := by
+    apply Nat.eq_of_mul_eq_mul_left (mul_pos ha_pos hb_pos)
+    linear_combination hstep2
+  have hc_dvd_g : c ∣ g := by
+    have hc_cop_m2 : Nat.Coprime c (m ^ 2) :=
+      hcopx.coprime_dvd_left ⟨a * b, by ring⟩
+    have hlt : a + b < 4 * g * a * b := by
+      apply Nat.lt_of_mul_lt_mul_left (a := c)
+      have hpos_m2g : 0 < m ^ 2 * g := mul_pos hm2_pos hg_pos
+      have h3' : c * (4 * g * a * b) = c * (a + b) + m ^ 2 * g := by linear_combination hstep3
+      omega
+    have hdvd_m2g : c ∣ m ^ 2 * g := by
+      refine ⟨4 * g * a * b - (a + b), ?_⟩
+      have hle : a + b ≤ 4 * g * a * b := le_of_lt hlt
+      have h3z : (4 * (c : ℤ) * g * a * b) = c * (a + b) + (m : ℤ) ^ 2 * g := by
+        exact_mod_cast hstep3
+      zify [hle]
+      linear_combination -h3z
+    exact hc_cop_m2.dvd_of_dvd_mul_left hdvd_m2g
+  rcases hc_dvd_g with ⟨k, hg_eq⟩
+  have hk_pos : 0 < k := Nat.pos_of_mul_pos_left (hg_eq ▸ hg_pos)
+  have hstep4 : 4 * c * k * a * b = a + b + m ^ 2 * k := by
+    apply Nat.eq_of_mul_eq_mul_left hc_pos
+    have hsub := hstep3
+    rw [hg_eq] at hsub
+    linear_combination hsub
+  have hA_gt : 1 < 4 * c * k * a := by
+    apply Nat.lt_of_mul_lt_mul_right (a := b)
+    have hpos_ak : 0 < a + m ^ 2 * k := by positivity
+    have h4' : (4 * c * k * a) * b = (a + m ^ 2 * k) + 1 * b := by linear_combination hstep4
+    omega
+  have hB_gt : 1 < 4 * c * k * b := by
+    apply Nat.lt_of_mul_lt_mul_right (a := a)
+    have hpos_bk : 0 < b + m ^ 2 * k := by positivity
+    have h4' : (4 * c * k * b) * a = (b + m ^ 2 * k) + 1 * a := by linear_combination hstep4
+    omega
+  let A := 4 * c * k * a - 1
+  let B := 4 * c * k * b - 1
+  have hA_pos : 0 < A := by dsimp [A]; omega
+  have hM_pos : 0 < m * k := mul_pos hm_pos hk_pos
+  have hsum : A + 1 ^ 2 = 4 * c * (k * a) := by
+    have hleA : 1 ≤ 4 * c * k * a := le_of_lt hA_gt
+    dsimp [A]
+    zify [hleA]
+    ring
+  have hprod : A * B = 1 ^ 4 + 4 * c * (m * k) ^ 2 := by
+    have hleA : 1 ≤ 4 * c * k * a := le_of_lt hA_gt
+    have hleB : 1 ≤ 4 * c * k * b := le_of_lt hB_gt
+    have h4z : (4 * (c : ℤ) * k * a * b) = a + b + (m : ℤ) ^ 2 * k := by exact_mod_cast hstep4
+    dsimp [A, B]
+    zify [hleA, hleB]
+    linear_combination (4 * (c : ℤ) * k) * h4z
+  exact master_jacobi_obstruction (t := 1) rfl hc_pos hM_pos hA_pos hsum hprod (Nat.coprime_one_right A)
+
+/-- **Elsholtz–Tao / Mordell Odd-Square Obstruction**:
+1. For every odd prime `p`, every positive solution `(x, y, z)` to `4 / p = 1 / x + 1 / y + 1 / z`
+   is, up to permuting `(x, y, z)`, either a Type I solution (two denominators coprime to `p`
+   and one divisible by `p`) or a Type II solution (one denominator coprime to `p` and two
+   divisible by `p`).
+2. In contrast, when `n = m ^ 2` is any odd perfect square (`m % 2 = 1`), there are **no**
+   Type I or Type II solutions (`¬ IsTypeISol (m ^ 2) x y z` and `¬ IsTypeIISol (m ^ 2) x y z`). -/
+theorem erdosStraus_odd_square_obstruction :
+    (∀ p x y z : ℕ, Nat.Prime p → p ≠ 2 → 0 < x → 0 < y → 0 < z →
+      (4 / p : ℚ) = 1 / x + 1 / y + 1 / z →
+      (IsTypeISol p x y z ∨ IsTypeISol p x z y ∨ IsTypeISol p y z x) ∨
+      (IsTypeIISol p x y z ∨ IsTypeIISol p y x z ∨ IsTypeIISol p z x y)) ∧
+    (∀ m x y z : ℕ, m % 2 = 1 →
+      ¬ IsTypeISol (m ^ 2) x y z ∧ ¬ IsTypeIISol (m ^ 2) x y z) := by
+  refine ⟨?_, ?_⟩
+  · intro p x y z hp hp2 hx hy hz hq
+    exact odd_prime_classification hp hp2 hx hy hz hq
+  · intro m x y z hm
+    exact ⟨not_type_I_odd_sq hm, not_type_II_odd_sq hm⟩
+\end{Verbatim}
+\end{document}
