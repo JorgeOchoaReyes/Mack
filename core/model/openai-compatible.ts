@@ -264,8 +264,11 @@ export class OpenAICompatibleProvider implements ModelProvider {
             reasoning += part.text;
             onThinking?.(part.text);
           } else {
-            content += part.text;
-            onDelta(part.text);
+            // Gemini sends its answer in parts that run together ("…first!In plain words"): a new part that starts a
+            // sentence right after a finished one starts a new paragraph.
+            const text = thoughtTags && /[.!?:]$/.test(content) && /^[A-Z]/.test(part.text) ? `\n\n${part.text}` : part.text;
+            content += text;
+            onDelta(text);
           }
         }
       }
