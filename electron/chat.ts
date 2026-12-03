@@ -17,7 +17,7 @@ import { proofPath, type ProofPath } from "../core/chat/path";
 import { listWalkthroughs, parseWalkthrough, proofHash, proofsHash, readWalkthrough, readWalkthroughById, saveWalkthrough, SHOWME_ALL_PROMPT, SHOWME_PROMPT, showmeAllRequest, showmeRequest, type StoredWalkthrough, type Walkthrough } from "../core/showme";
 import { listSkills, loadSkill, SKILL_DIR } from "../core/chat/skills";
 import { suggestNext, suggestTitle, type Transcript } from "../core/chat/suggestions";
-import { autopilotNext, lastAssistantText, idleAutopilotTurn } from "../core/chat/autopilot";
+import { autopilotNext, lastAssistantText, idleAutopilotTurn, SCOPE_PLAN } from "../core/chat/autopilot";
 import { needsReferee, refereeMessage, refereePlan } from "../core/chat/referee";
 import { prNumber, projectFiles, pullFromCloud, pullNotebook, researchPr, sendToCloud } from "../core/handoff";
 import { copyDraft, linkDraft, notebookText } from "../core/share";
@@ -560,6 +560,8 @@ export function registerChat(d: Deps): ChatControl {
   const autoTurns = new Map<string, number>();
   /** Turns in a row Autopilot has asked each chat to extend a plan with no open steps (core/chat/autopilot.ts). */
   const autoExtendAsks = new Map<string, number>();
+  /** Chats Autopilot already asked to scope their plan (SCOPE_PLAN), so it asks once; the goal check asks again later. */
+  const scopeAsked = new Set<string>();
   /** Autopilot turns in a row, per chat, that made no tool call. */
   const autoIdle = new Map<string, number>();
   /** Turns in a row that failed (a model or network error) on Autopilot. */
@@ -586,7 +588,8 @@ export function registerChat(d: Deps): ChatControl {
     if (!fresh?.auto || live.has(session.id)) return;
     const idle = failed ? (autoIdle.get(session.id) ?? 0) : idleAutopilotTurn(fresh.messages) ? (autoIdle.get(session.id) ?? 0) + 1 : 0;
     autoIdle.set(session.id, idle);
-    let next = autopilotNext({ plan, failed, extendAsks: autoExtendAsks.get(session.id) ?? 0, lastReply: lastAssistantText(fresh.messages), idle, turn: n });
+    let next = autopilotNext({ plan, failed, extendAsks: autoExtendAsks.get(session.id) ?? 0, lastReply: lastAssistantText(fresh.messages), idle, turn: n, scopeAsked: scopeAsked.has(session.id) });
+    if ("message" in next && next.message === SCOPE_PLAN) scopeAsked.add(session.id);
     if ("stop" in next) return stop(`Autopilot paused: ${next.stop}. If the work is not finished, send a message saying what to do next.`);
     // A new plan gets a second look before work starts on it (core/chat/referee.ts); a referee that fails is skipped.
     if (!failed && idle === 0 && needsReferee(plan)) {

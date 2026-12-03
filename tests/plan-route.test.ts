@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { goalCheck } from "../core/chat/autopilot";
+import { autopilotNext, goalCheck, SCOPE_PLAN } from "../core/chat/autopilot";
 import { EMPTY_PLAN, normalizePlan, planPrompt } from "../core/chat/plan";
 
 const steps = [
@@ -35,5 +35,13 @@ describe("the plan scopes what solves the problem", () => {
     expect(goalCheck(normalizePlan({ goal: "g", steps, route: { complete: true } }, EMPTY_PLAN))).toContain("1 step left (s3)");
     expect(goalCheck(normalizePlan({ goal: "g", steps, route: { complete: false, gap: "the missing idea" } }, EMPTY_PLAN))).toContain('its gap: "the missing idea"');
     expect(goalCheck(normalizePlan({ goal: "g", steps: [steps[0]] }, EMPTY_PLAN))).toContain("set its route");
+  });
+
+  it("Autopilot scopes an old plan without a route once, at once", () => {
+    const old = normalizePlan({ goal: "g", steps }, EMPTY_PLAN);
+    expect(autopilotNext({ plan: old, failed: false, extendAsks: 0, turn: 1 })).toMatchObject({ message: SCOPE_PLAN });
+    expect(autopilotNext({ plan: old, failed: false, extendAsks: 0, turn: 2, scopeAsked: true })).not.toMatchObject({ message: SCOPE_PLAN });
+    const scoped = normalizePlan({ route: { complete: true } }, old);
+    expect(autopilotNext({ plan: scoped, failed: false, extendAsks: 0, turn: 1 })).not.toMatchObject({ message: SCOPE_PLAN });
   });
 });

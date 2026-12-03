@@ -225,7 +225,7 @@ export function PlanView({ projectId, onAsk, onClose, onOpenInProve, onOpenRun, 
             </details>
           )}
 
-          <RouteCard plan={plan} />
+          <RouteCard plan={plan} onAsk={onAsk} />
 
           {proved.length > 0 && (
             <section className="plan-proved" aria-label="Proved by Lean">
@@ -439,7 +439,13 @@ function Step({ step, open, onToggle }: { step: PlanStep; open: boolean; onToggl
  * Whether the plan can solve the problem: the route's progress when doing every route step solves it, or the gap no
  * step covers yet. Shown under the outlook, so the person sees it before the steps.
  */
-function RouteCard({ plan }: { plan: Plan }) {
+/** What the scope buttons send: the first scoping of a plan, and a re-check of one that has a route. */
+const SCOPE_ASK =
+  "Scope the plan by what solves the problem: mark which steps are on the route to a full solution and which are only partial progress, and say whether the route solves the problem or what the gap is. Then carry on.";
+const RESCOPE_ASK =
+  "Re-check the plan's route: given what we have proved and learned, does doing every route step still solve the problem, or what exactly is the gap now? Update the step roles and the route, then carry on.";
+
+function RouteCard({ plan, onAsk }: { plan: Plan; onAsk: (text: string) => void }) {
   const [open, setOpen] = useState(false);
   const route = plan.steps.filter((s) => s.role === "route" && s.status !== "dropped");
   const partial = plan.steps.filter((s) => s.role === "partial" && s.status !== "dropped");
@@ -449,6 +455,9 @@ function RouteCard({ plan }: { plan: Plan }) {
     return (
       <div className="plan-route unknown" title="The assistant sets this when it scopes the plan: which steps make up a full solution, and what is missing">
         <Route size={13} /> <span>The plan does not say yet whether it solves the problem.</span>
+        <button className="plan-route-ask" onClick={() => onAsk(SCOPE_ASK)} title="Ask the assistant to mark the route to a full solution and the gap">
+          Scope it
+        </button>
       </div>
     );
   }
@@ -492,6 +501,9 @@ function RouteCard({ plan }: { plan: Plan }) {
               Partial results: {done(partial)} of {partial.length} done.
             </div>
           )}
+          <button className="plan-route-ask" onClick={() => onAsk(RESCOPE_ASK)} title="Ask the assistant to re-check whether the route still solves the problem and what the gap is now">
+            Re-check the route
+          </button>
         </div>
       )}
     </section>
