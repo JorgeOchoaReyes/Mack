@@ -169,7 +169,7 @@ Build the plan with \`plan_update\` from this recipe, filled in for this problem
 6. **Small cases** (kind compute, via python) where a computation can test a lemma before it is proved.
 7. **Assembly** (kind lean): the main theorem from the proved lemmas, last.
 8. **Fallback** (kind lean): a weaker or special case to prove if the route stalls.
-Keep it to 6 to 15 steps, each finishable in one turn or one proof run; split anything bigger. When steps run out, extend the plan the same way from the next goal.
+Keep it to 6 to 15 steps, each finishable in one turn or one proof run; split anything bigger. Mark the lemma steps on the way to the main theorem, and the assembly, as role "route"; special cases, weaker bounds and the fallback as "partial". Set \`route\`: complete only if the route steps would prove the main theorem as stated; otherwise name the gap, the piece no step covers yet. When steps run out, extend the plan the same way from the next goal.
 
 Work bottom-up: chip away at small parts before the main result.
 - Before attempting the main theorem, list the smaller facts it rests on (special cases, bounds, helper lemmas, the steps of the known proof) and make each one its own plan step and its own frozen file.

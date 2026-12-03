@@ -225,6 +225,8 @@ export function PlanView({ projectId, onAsk, onClose, onOpenInProve, onOpenRun, 
             </details>
           )}
 
+          <RouteCard plan={plan} onAsk={onAsk} />
+
           {proved.length > 0 && (
             <section className="plan-proved" aria-label="Proved by Lean">
               <button
@@ -387,6 +389,11 @@ function Step({ step, open, onToggle }: { step: PlanStep; open: boolean; onToggl
         <status.icon size={15} className="plan-step-status" aria-label={status.label} />
         <span className="plan-step-title">{step.title}</span>
         <span className="plan-step-icons">
+          {step.role && (
+            <span className={`plan-role role-${step.role}`} title={step.role === "route" ? "A piece of the full solution: the problem is solved once every route step is done" : "Real progress, but it does not finish the problem on its own"}>
+              {step.role === "route" ? "route" : "partial"}
+            </span>
+          )}
           {step.verified ? <ShieldCheck size={13} className="is-verified" aria-label="Verified by Lean" /> : <RowIcon size={13} className={step.kind === "lean" ? "is-lean" : ""} aria-label={via?.label ?? kind.label} />}
         </span>
       </button>
@@ -425,5 +432,80 @@ function Step({ step, open, onToggle }: { step: PlanStep; open: boolean; onToggl
         </div>
       )}
     </li>
+  );
+}
+
+/**
+ * Whether the plan can solve the problem: the route's progress when doing every route step solves it, or the gap no
+ * step covers yet. Shown under the outlook, so the person sees it before the steps.
+ */
+/** What the scope buttons send: the first scoping of a plan, and a re-check of one that has a route. */
+const SCOPE_ASK =
+  "Scope the plan by what solves the problem: mark which steps are on the route to a full solution and which are only partial progress, and say whether the route solves the problem or what the gap is. Then carry on.";
+const RESCOPE_ASK =
+  "Re-check the plan's route: given what we have proved and learned, does doing every route step still solve the problem, or what exactly is the gap now? Update the step roles and the route, then carry on.";
+
+function RouteCard({ plan, onAsk }: { plan: Plan; onAsk: (text: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const route = plan.steps.filter((s) => s.role === "route" && s.status !== "dropped");
+  const partial = plan.steps.filter((s) => s.role === "partial" && s.status !== "dropped");
+  const done = (xs: PlanStep[]) => xs.filter((s) => s.status === "done").length;
+  if (!plan.route && !route.length) {
+    if (!plan.steps.length) return null;
+    return (
+      <div className="plan-route unknown" title="The assistant sets this when it scopes the plan: which steps make up a full solution, and what is missing">
+        <Route size={13} /> <span>The plan does not say yet whether it solves the problem.</span>
+        <button className="plan-route-ask" onClick={() => onAsk(SCOPE_ASK)} title="Ask the assistant to mark the route to a full solution and the gap">
+          Scope it
+        </button>
+      </div>
+    );
+  }
+  const complete = plan.route?.complete === true;
+  const n = route.length;
+  const k = done(route);
+  return (
+    <section className={`plan-route ${complete ? "complete" : "gap"}`} aria-label="To solve it">
+      <button className="plan-route-head" onClick={() => setOpen(!open)} aria-expanded={open}>
+        <Route size={13} />
+        <span className="plan-route-title">
+          <b>To solve it: </b>
+          {complete ? (n ? `${k} of ${n} route step${n === 1 ? "" : "s"} done` : "a full route") : "no full route yet"}
+        </span>
+        <ChevronRight size={12} className="chev" style={{ transform: open ? "rotate(90deg)" : undefined }} />
+      </button>
+      {complete && n > 0 && (
+        <div className="plan-route-bar" aria-hidden>
+          <span style={{ width: `${(k / n) * 100}%` }} />
+        </div>
+      )}
+      {!complete && <div className="plan-route-gap">{plan.route?.gap ?? "The plan has not said what is missing."}</div>}
+      {open && (
+        <div className="plan-route-detail">
+          <div className="muted small">
+            {complete
+              ? "If every route step below succeeds, the problem is solved: the last one assembles the main theorem."
+              : "Even if every step succeeds, the problem stays open until the gap above is closed."}
+          </div>
+          {route.length > 0 && (
+            <ul>
+              {route.map((s) => (
+                <li key={s.id} className={s.status === "done" ? "done" : ""}>
+                  {s.status === "done" ? <CircleCheck size={12} /> : <CircleDashed size={12} />} {s.title}
+                </li>
+              ))}
+            </ul>
+          )}
+          {partial.length > 0 && (
+            <div className="muted small">
+              Partial results: {done(partial)} of {partial.length} done.
+            </div>
+          )}
+          <button className="plan-route-ask" onClick={() => onAsk(RESCOPE_ASK)} title="Ask the assistant to re-check whether the route still solves the problem and what the gap is now">
+            Re-check the route
+          </button>
+        </div>
+      )}
+    </section>
   );
 }

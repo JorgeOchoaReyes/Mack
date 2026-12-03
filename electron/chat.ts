@@ -17,7 +17,7 @@ import { proofPath, type ProofPath } from "../core/chat/path";
 import { listWalkthroughs, parseWalkthrough, proofHash, proofsHash, readWalkthrough, readWalkthroughById, saveWalkthrough, SHOWME_ALL_PROMPT, SHOWME_PROMPT, showmeAllRequest, showmeRequest, type StoredWalkthrough, type Walkthrough } from "../core/showme";
 import { listSkills, loadSkill, SKILL_DIR } from "../core/chat/skills";
 import { suggestNext, suggestTitle, type Transcript } from "../core/chat/suggestions";
-import { autopilotNext, lastAssistantText, idleAutopilotTurn } from "../core/chat/autopilot";
+import { autopilotNext, lastAssistantText, idleAutopilotTurn, SCOPE_PLAN } from "../core/chat/autopilot";
 import { needsReferee, refereeMessage, refereePlan } from "../core/chat/referee";
 import { prNumber, projectFiles, pullFromCloud, pullNotebook, researchPr, sendToCloud } from "../core/handoff";
 import { copyDraft, linkDraft, notebookText } from "../core/share";
@@ -105,9 +105,10 @@ export function registerChat(d: Deps): ChatControl {
       args: {
         "goal?": "the problem in one or two plain sentences",
         "outlook?": "where we honestly stand: what is known, how hard it is, what we can realistically aim for",
+        "route?": "{complete, gap?}: complete is true only when doing every route step solves the problem as stated; otherwise gap says in plain words what no step covers yet",
         "deadEnds?": "array of {what, why}: approaches tried that failed and why (a lemma that is false, a tactic route that cannot close a goal, a search that found nothing), added to the list kept across sessions so no one tries them again as they were",
         "steps?":
-          "array of {id, title, kind, via?, status, why?, result?, verified?}: kind is lean, read, compute, think or write; via is the Mack feature that does it (web, python, construction, lean_check, proof_run, proof_search, ultramath, agents, reminder, pull_request or chat); status is todo, doing, done, stuck or dropped; verified is true only when a Lean verifier accepted the step's proof",
+          "array of {id, title, kind, via?, status, role?, why?, result?, verified?}: role is route (a piece of the full solution), partial (progress that does not finish it) or left out for groundwork; kind is lean, read, compute, think or write; via is the Mack feature that does it (web, python, construction, lean_check, proof_run, proof_search, ultramath, agents, reminder, pull_request or chat); status is todo, doing, done, stuck or dropped; verified is true only when a Lean verifier accepted the step's proof",
       },
       protected: false,
     },
@@ -559,6 +560,8 @@ export function registerChat(d: Deps): ChatControl {
   const autoTurns = new Map<string, number>();
   /** Turns in a row Autopilot has asked each chat to extend a plan with no open steps (core/chat/autopilot.ts). */
   const autoExtendAsks = new Map<string, number>();
+  /** Chats Autopilot already asked to scope their plan (SCOPE_PLAN), so it asks once; the goal check asks again later. */
+  const scopeAsked = new Set<string>();
   /** Autopilot turns in a row, per chat, that made no tool call. */
   const autoIdle = new Map<string, number>();
   /** Turns in a row that failed (a model or network error) on Autopilot. */
@@ -585,7 +588,8 @@ export function registerChat(d: Deps): ChatControl {
     if (!fresh?.auto || live.has(session.id)) return;
     const idle = failed ? (autoIdle.get(session.id) ?? 0) : idleAutopilotTurn(fresh.messages) ? (autoIdle.get(session.id) ?? 0) + 1 : 0;
     autoIdle.set(session.id, idle);
-    let next = autopilotNext({ plan, failed, extendAsks: autoExtendAsks.get(session.id) ?? 0, lastReply: lastAssistantText(fresh.messages), idle, turn: n });
+    let next = autopilotNext({ plan, failed, extendAsks: autoExtendAsks.get(session.id) ?? 0, lastReply: lastAssistantText(fresh.messages), idle, turn: n, scopeAsked: scopeAsked.has(session.id) });
+    if ("message" in next && next.message === SCOPE_PLAN) scopeAsked.add(session.id);
     if ("stop" in next) return stop(`Autopilot paused: ${next.stop}. If the work is not finished, send a message saying what to do next.`);
     // A new plan gets a second look before work starts on it (core/chat/referee.ts); a referee that fails is skipped.
     if (!failed && idle === 0 && needsReferee(plan)) {

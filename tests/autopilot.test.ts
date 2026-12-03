@@ -8,22 +8,22 @@ const REPLY = "The structural skeleton is proved. The next piece of real content
 
 describe("Autopilot between turns", () => {
   it("makes a plan, then works through its open steps", () => {
-    expect(autopilotNext({ plan: plan(), failed: false, extendAsks: 0 })).toEqual({ message: MAKE_PLAN, extendAsks: 0 });
-    const r = autopilotNext({ plan: plan(step("1", "done"), step("2", "todo")), failed: false, extendAsks: 1 });
+    expect(autopilotNext({ scopeAsked: true, plan: plan(), failed: false, extendAsks: 0 })).toEqual({ message: MAKE_PLAN, extendAsks: 0 });
+    const r = autopilotNext({ scopeAsked: true, plan: plan(step("1", "done"), step("2", "todo")), failed: false, extendAsks: 1 });
     expect(r).toMatchObject({ extendAsks: 0 });
     expect("message" in r && r.message).toContain("2: step 2");
-    expect(autopilotNext({ plan: plan(step("1", "todo")), failed: true, extendAsks: 1 })).toEqual({ message: FAILED_TURN, extendAsks: 1 });
+    expect(autopilotNext({ scopeAsked: true, plan: plan(step("1", "todo")), failed: true, extendAsks: 1 })).toEqual({ message: FAILED_TURN, extendAsks: 1 });
   });
 
   it("does not stop at a finished plan: it asks for the next goal, then again with the work the model itself named", () => {
     const done = plan(step("1", "done"), step("2", "stuck"));
-    const first = autopilotNext({ plan: done, failed: false, extendAsks: 0, lastReply: REPLY });
+    const first = autopilotNext({ scopeAsked: true, plan: done, failed: false, extendAsks: 0, lastReply: REPLY });
     expect(first).toEqual({ message: EXTEND_PLAN, extendAsks: 1 });
     expect(EXTEND_PLAN).toMatch(/not the work/);
-    const second = autopilotNext({ plan: done, failed: false, extendAsks: 1, lastReply: REPLY });
+    const second = autopilotNext({ scopeAsked: true, plan: done, failed: false, extendAsks: 1, lastReply: REPLY });
     expect(second).toMatchObject({ extendAsks: 2 });
     expect("message" in second && second.message).toContain("ω(N) ≥ 3");
-    expect(autopilotNext({ plan: done, failed: false, extendAsks: MAX_EXTEND_ASKS, lastReply: REPLY })).toHaveProperty("stop");
+    expect(autopilotNext({ scopeAsked: true, plan: done, failed: false, extendAsks: MAX_EXTEND_ASKS, lastReply: REPLY })).toHaveProperty("stop");
   });
 
   it("finds the further work a reply names, outside code blocks", () => {
@@ -51,10 +51,10 @@ describe("Autopilot turns that do nothing", () => {
   it("corrects a turn with no tool call once, then stops instead of paying for more", async () => {
     const { IDLE_TURN, MAX_IDLE_TURNS, idleAutopilotTurn } = await import("../core/chat/autopilot");
     const open = plan(step("s9", "todo"));
-    expect(autopilotNext({ plan: open, failed: false, extendAsks: 0, idle: 1 })).toEqual({ message: IDLE_TURN, extendAsks: 0 });
+    expect(autopilotNext({ scopeAsked: true, plan: open, failed: false, extendAsks: 0, idle: 1 })).toEqual({ message: IDLE_TURN, extendAsks: 0 });
     expect(IDLE_TURN).toMatch(/list_files/);
-    expect(autopilotNext({ plan: open, failed: false, extendAsks: 0, idle: MAX_IDLE_TURNS })).toHaveProperty("stop");
-    expect(autopilotNext({ plan: open, failed: false, extendAsks: 0, idle: 0 })).toMatchObject({ extendAsks: 0 });
+    expect(autopilotNext({ scopeAsked: true, plan: open, failed: false, extendAsks: 0, idle: MAX_IDLE_TURNS })).toHaveProperty("stop");
+    expect(autopilotNext({ scopeAsked: true, plan: open, failed: false, extendAsks: 0, idle: 0 })).toMatchObject({ extendAsks: 0 });
     const said = { role: "assistant", content: "I need file access restored." };
     expect(idleAutopilotTurn([{ role: "user", source: "auto" }, said])).toBe(true);
     expect(idleAutopilotTurn([{ role: "user", source: "auto" }, said, { role: "tool" }, said])).toBe(false);
@@ -76,7 +76,7 @@ describe("Autopilot works bottom-up", () => {
     expect(AUTO_PROMPT).toMatch(/fails twice is too big: split it/);
     expect(MAKE_PLAN).toMatch(/easiest lemmas and special cases first, the main theorem last/);
     expect(EXTEND_PLAN).toMatch(/easiest first/);
-    const r = autopilotNext({ plan: plan(step("1", "todo")), failed: false, extendAsks: 0 });
+    const r = autopilotNext({ scopeAsked: true, plan: plan(step("1", "todo")), failed: false, extendAsks: 0 });
     expect("message" in r && r.message).toMatch(/split it into smaller lemmas/);
   });
 });
@@ -88,9 +88,9 @@ describe("Autopilot's plan", () => {
     expect(AUTO_PROMPT).toMatch(/# Making the plan[\s\S]*One step per lemma[\s\S]*Assembly[\s\S]*Fallback/);
     expect(MAKE_PLAN).toMatch(/Making the plan/);
     const words = (status: PlanStep["status"]): PlanStep => ({ id: "1", title: "read", kind: "read", status });
-    expect(autopilotNext({ plan: plan(words("todo")), failed: false, extendAsks: 0 })).toEqual({ message: REWORK_PLAN, extendAsks: 0 });
+    expect(autopilotNext({ scopeAsked: true, plan: plan(words("todo")), failed: false, extendAsks: 0 })).toEqual({ message: REWORK_PLAN, extendAsks: 0 });
     // Once work on it started, the plan is left to the model.
-    const going = autopilotNext({ plan: plan(words("done"), words("todo")), failed: false, extendAsks: 0 });
+    const going = autopilotNext({ scopeAsked: true, plan: plan(words("done"), words("todo")), failed: false, extendAsks: 0 });
     expect("message" in going && going.message).toMatch(/^Continue with the plan/);
   });
 });
@@ -99,14 +99,14 @@ describe("Autopilot keeps the main goal in view", () => {
   it("names the goal every turn, and every few turns asks to attempt it or name what blocks it", async () => {
     const { GOAL_EVERY, goalCheck } = await import("../core/chat/autopilot");
     const p: Plan = { goal: "Prove the Erdős–Straus conjecture for every n", outlook: "", steps: [step("s1", "done"), step("s2", "todo")], updatedAt: 1, proved: [{ file: "A.lean", theorem: "erdosStraus_mod24", how: "verify_lean", at: 1 }] as Plan["proved"] };
-    const normal = autopilotNext({ plan: p, failed: false, extendAsks: 0, turn: 1 });
+    const normal = autopilotNext({ scopeAsked: true, plan: p, failed: false, extendAsks: 0, turn: 1 });
     expect("message" in normal && normal.message).toContain('toward the main goal ("Prove the Erdős–Straus conjecture for every n")');
     expect("message" in normal && normal.message).toContain("how it moves the main goal forward");
-    const check = autopilotNext({ plan: p, failed: false, extendAsks: 0, turn: GOAL_EVERY });
+    const check = autopilotNext({ scopeAsked: true, plan: p, failed: false, extendAsks: 0, turn: GOAL_EVERY });
     expect(check).toEqual({ message: goalCheck(p), extendAsks: 0 });
     expect(goalCheck(p)).toMatch(/erdosStraus_mod24[\s\S]*attempt the main theorem[\s\S]*missing piece/);
     // Not instead of an error, a missing plan or an idle correction.
-    expect(autopilotNext({ plan: p, failed: true, extendAsks: 0, turn: GOAL_EVERY })).toMatchObject({ message: FAILED_TURN });
+    expect(autopilotNext({ scopeAsked: true, plan: p, failed: true, extendAsks: 0, turn: GOAL_EVERY })).toMatchObject({ message: FAILED_TURN });
     const { AUTO_PROMPT } = await import("../core/chat/agent");
     expect(AUTO_PROMPT).toMatch(/Never lose the main goal/);
   });
@@ -117,7 +117,7 @@ describe("the main goal in Autopilot's messages", () => {
     const { autopilotNext, GOAL_CHARS } = await import("../core/chat/autopilot");
     const step = { id: "s1", title: "first", kind: "lean" as const, status: "todo" as const };
     const say = (goal: string) => {
-      const r = autopilotNext({ plan: { goal, outlook: "", steps: [step], updatedAt: 1 }, failed: false, extendAsks: 0, turn: 1 });
+      const r = autopilotNext({ scopeAsked: true, plan: { goal, outlook: "", steps: [step], updatedAt: 1 }, failed: false, extendAsks: 0, turn: 1 });
       return "message" in r ? r.message : "";
     };
     const mid = `Prove Friedland's conjecture on the generic rank of complex 3-tensors in the critical range, building verified lemmas first. ${"More detail. ".repeat(20)}`.trim();

@@ -70,13 +70,25 @@ const goalOf = (plan: Plan) => {
   return goal.length <= GOAL_CHARS ? goal : `${goal.slice(0, GOAL_CHARS).replace(/\s+\S*$/, "")}…`;
 };
 
+/** What the plan says about solving the whole problem, for the goal check: the route left, or the gap to close. */
+function route(plan: Plan): string {
+  const left = plan.steps.filter((s) => s.role === "route" && s.status !== "done" && s.status !== "dropped");
+  if (!plan.route) return 'The plan does not yet say whether it solves the problem: set its route with plan_update (complete, or the gap) and mark route and partial steps. ';
+  if (!plan.route.complete) return `The plan does not solve the problem yet; its gap: "${plan.route.gap ?? "not said"}". Work toward closing the gap, or say why it cannot be closed now. `;
+  return left.length ? `The route to a full solution has ${left.length} step${left.length === 1 ? "" : "s"} left (${left.map((s) => s.id).join(", ")}). ` : "Every route step is done: assemble the main theorem now. ";
+}
+
 /** Sent every GOAL_EVERY turns while steps remain: try the main result now, or name what blocks it and make that next. */
 export function goalCheck(plan: Plan): string {
   const proved = (plan.proved ?? []).map((p) => p.theorem ?? p.file);
-  return `Goal check. The main goal is: "${goalOf(plan) || "the problem itself"}". ${proved.length ? `Lean has proved ${proved.length} result${proved.length === 1 ? "" : "s"} so far (${proved.slice(-8).join(", ")}).` : "Nothing is proved yet."} In this turn, either attempt the main theorem (or the largest part of it within reach) from what is proved, with your tools, or, if it is not yet within reach, say in one sentence exactly which missing piece blocks it and make that piece the next plan step with plan_update. Then carry on.`;
+  return `Goal check. The main goal is: "${goalOf(plan) || "the problem itself"}". ${proved.length ? `Lean has proved ${proved.length} result${proved.length === 1 ? "" : "s"} so far (${proved.slice(-8).join(", ")}).` : "Nothing is proved yet."} In this turn, either attempt the main theorem (or the largest part of it within reach) from what is proved, with your tools, or, if it is not yet within reach, say in one sentence exactly which missing piece blocks it and make that piece the next plan step with plan_update. ${route(plan)}Then carry on.`;
 }
 
-export function autopilotNext(o: { plan: Plan; failed: boolean; extendAsks: number; lastReply?: string; idle?: number; turn?: number }): AutoNext {
+/** Asks for the route of a plan made before plans had one: what solves the problem, and what does not. */
+export const SCOPE_PLAN =
+  'Scope the plan by what solves the problem, as "The plan" in your instructions says: with plan_update, give every step its role ("route" for a piece of the full solution, "partial" for progress that does not finish it, none for groundwork), add or reorder steps so the route ends with the main theorem, and set route to {complete: true} only if doing every route step solves the problem; otherwise {complete: false, gap: "..."} naming what no step covers yet. Send every step. Then say in two sentences whether the plan can solve the problem and what the gap is, and carry on with the next step.';
+
+export function autopilotNext(o: { plan: Plan; failed: boolean; extendAsks: number; lastReply?: string; idle?: number; turn?: number; scopeAsked?: boolean }): AutoNext {
   if (o.failed) return { message: FAILED_TURN, extendAsks: o.extendAsks };
   // Turns that only talk (claiming no access, or describing work) cost money and do nothing: correct once, then stop.
   if ((o.idle ?? 0) >= MAX_IDLE_TURNS) return { stop: `the assistant made no tool call in ${MAX_IDLE_TURNS} turns in a row` };
@@ -85,6 +97,8 @@ export function autopilotNext(o: { plan: Plan; failed: boolean; extendAsks: numb
   if (!o.plan.steps.length) return { message: MAKE_PLAN, extendAsks: 0 };
   // A fresh plan (nothing started) without a single Lean step is sent back once, before work starts on it.
   if (open.length && !o.plan.steps.some((x) => x.kind === "lean") && o.plan.steps.every((x) => x.status === "todo")) return { message: REWORK_PLAN, extendAsks: 0 };
+  // A plan made before plans had a route is scoped once, at once; the goal check asks again later if needed.
+  if (open.length && !o.plan.route && !o.scopeAsked) return { message: SCOPE_PLAN, extendAsks: 0 };
   if (open.length && o.turn && o.turn % GOAL_EVERY === 0) return { message: goalCheck(o.plan), extendAsks: 0 };
   const goal = goalOf(o.plan);
   if (open.length)
