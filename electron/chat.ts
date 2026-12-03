@@ -445,6 +445,16 @@ export function registerChat(d: Deps): ChatControl {
             },
         lean,
         searchMathlib: d.searchMathlib,
+        // With a prover set apart from the main model, proofs go to proof runs first (core/chat/executor.ts proverGate).
+        proverFirst: sub || !proverSet(d.readSettings(), model)
+          ? undefined
+          : {
+              ran: (path) => (session.proofRunPaths ?? []).includes(path),
+              mark: (path) => {
+                session.proofRunPaths = [...new Set([...(session.proofRunPaths ?? []), path])];
+                saveSoon(session);
+              },
+            },
         // Auto mode, read at each call: switching it on lets protected calls through without asking.
         policy: sub ? {} : session.auto ? ALLOW_ALL : s.approvals,
         signal: ctl.signal,
@@ -1394,4 +1404,9 @@ export function registerChat(d: Deps): ChatControl {
       for (const l of live.values()) l.ctl.abort();
     },
   };
+}
+
+/** Whether a prover model is set apart from the chat's main model. */
+function proverSet(s: Settings, model: string): boolean {
+  return s.proverModel.split(",").map((m) => m.trim()).some((m) => m && m !== model);
 }
