@@ -90,6 +90,16 @@ describe("provider: streaming, reasoning, images, retries", () => {
     expect(r.reasoning).toBe("Checking the lemma.");
   });
 
+  it("takes pieces Gemini marks as thought (extra_content.google.thought) as thinking, not as the reply", async () => {
+    const piece = (c: string, thought: boolean) => `data: ${JSON.stringify({ choices: [{ delta: { content: c, ...(thought ? { extra_content: { google: { thought: true } } } : {}) } }] })}`;
+    const sse = [piece("Wait: CAN THIS EXCEED 4/3?!", true), piece(" Let me check.", true), piece("The bound holds.", false), "data: [DONE]", ""].join("\n\n");
+    vi.stubGlobal("fetch", async () => new Response(sse, { headers: { "content-type": "text/event-stream" } }));
+    const thoughts: string[] = [];
+    const r = await new OpenAICompatibleProvider("G", "https://g.test/v1", "k", { thoughts: "gemini" }).chat({ model: "m", messages: [], reasoningEffort: "medium", onDelta: () => undefined, onThinking: (t) => thoughts.push(t) });
+    expect(r.content).toBe("The bound holds.");
+    expect(thoughts.join("")).toBe("Wait: CAN THIS EXCEED 4/3?! Let me check.");
+  });
+
   it("asks again without thought summaries when the provider refuses them", async () => {
     const bodies: Record<string, unknown>[] = [];
     vi.stubGlobal("fetch", async (_u: string, init: RequestInit) => {

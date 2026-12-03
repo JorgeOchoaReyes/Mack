@@ -778,10 +778,24 @@ async function runProof(problem: string, mode: RunMode, forward: (ev: RunEvent) 
     } else if (s.mode === "search") {
       // Up to two REPLs for parallel workers: each holds Mathlib in memory.
       const check = quickCheck(s, Math.min(2, s.search.w)) ?? (async (src: string) => checkFromRun(await run(src)));
+      // A search writes proofs at every node: with a prover model set, the prover runs it (the first one named).
+      const prover = proverModels(s)[0];
+      const searcher = prover
+        ? {
+            provider: metered(withEffort(makeProvider(s, s.proverProvider, prover), s.proofEffort), priceFor(s.prices, prover, s.assumedPrice).price, meter, {
+              onCharge: (m) => send({ type: "spend", usd: m.spent, limit: m.limit, estimated: m.estimated }),
+              onCap: (why) => {
+                capped = why;
+                ctl.abort();
+              },
+            }),
+            model: prover,
+          }
+        : { provider, model };
       await search({
         frozen: problem,
-        provider,
-        model,
+        provider: searcher.provider,
+        model: searcher.model,
         run,
         check,
         prepare: { checkStatement: s.checkStatement, idea: s.proofIdea },

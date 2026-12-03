@@ -197,7 +197,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
     }
     const json = (await res.json()) as {
       model?: string;
-      choices?: { message?: { content?: string | null; reasoning?: string | null; reasoning_content?: string | null; tool_calls?: WireCall[] }; finish_reason?: string | null }[];
+      choices?: { message?: { content?: string | null; reasoning?: string | null; reasoning_content?: string | null; tool_calls?: WireCall[]; extra_content?: GoogleExtra }; finish_reason?: string | null }[];
       usage?: Usage;
       error?: { message?: string };
     };
@@ -238,7 +238,7 @@ export class OpenAICompatibleProvider implements ModelProvider {
       if (!line.startsWith("data:")) return;
       const data = line.slice(5).trim();
       if (!data || data === "[DONE]") return;
-      let j: { model?: string; choices?: { delta?: { content?: string | null; reasoning?: string | null; reasoning_content?: string | null; tool_calls?: WireCall[] }; finish_reason?: string | null }[]; usage?: Usage; error?: { message?: string } };
+      let j: { model?: string; choices?: { delta?: { content?: string | null; reasoning?: string | null; reasoning_content?: string | null; tool_calls?: WireCall[]; extra_content?: GoogleExtra }; extra_content?: GoogleExtra; finish_reason?: string | null }[]; usage?: Usage; error?: { message?: string } };
       try {
         j = JSON.parse(data);
       } catch {
@@ -256,7 +256,9 @@ export class OpenAICompatibleProvider implements ModelProvider {
       const raw = j.choices?.[0]?.delta?.content;
       if (raw) {
         markStreamed();
-        for (const part of thoughtTags ? thoughtTags.push(raw) : [{ thought: false, text: raw }]) {
+        // Gemini marks a piece of its thinking with extra_content.google.thought rather than with tags.
+        const flagged = !!thoughtTags && isThought(j.choices?.[0]?.delta?.extra_content ?? j.choices?.[0]?.extra_content);
+        for (const part of flagged ? [{ thought: true, text: raw }] : thoughtTags ? thoughtTags.push(raw) : [{ thought: false, text: raw }]) {
           if (!part.text) continue;
           if (part.thought) {
             reasoning += part.text;
@@ -349,6 +351,10 @@ export class OpenAICompatibleProvider implements ModelProvider {
     );
   }
 }
+
+/** Google's own fields on a message or a streamed piece: `thought` marks a piece of Gemini's thinking. */
+type GoogleExtra = { google?: { thought?: boolean } };
+const isThought = (e?: GoogleExtra) => e?.google?.thought === true;
 
 /** An answer's text without its \<thought> blocks, and those blocks' text (Gemini's thought summaries). */
 export function splitThoughts(text: string): { answer: string; thought: string } {
