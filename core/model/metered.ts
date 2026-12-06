@@ -104,3 +104,36 @@ export function metered(
 }
 
 export const formatUsd = (usd: number) => (usd < 0.01 && usd > 0 ? `$${usd.toFixed(4)}` : `$${usd.toFixed(2)}`);
+
+/** Where a saved price came from: a provider's catalogue (kept current on each refresh), or the person (never overwritten). */
+export type PriceSource = { provider: string; at: number };
+
+/**
+ * Prices with a provider's published ones merged in. A model with no price, or one whose price came from this same
+ * provider's catalogue, takes the published price; a price the person entered is kept. `adopt` (the first refresh
+ * after prices began to be tracked) takes the published price for every model this provider publishes. Says which
+ * prices changed, and which entered by hand differ from what the catalogue now lists.
+ */
+export function mergePublished(
+  prices: Record<string, Price>,
+  from: Record<string, PriceSource>,
+  published: Record<string, Price>,
+  provider: string,
+  now = Date.now(),
+  adopt = false,
+): { prices: Record<string, Price>; from: Record<string, PriceSource>; changed: string[]; differs: string[] } {
+  const p = { ...prices };
+  const f = { ...from };
+  const changed: string[] = [];
+  const differs: string[] = [];
+  for (const [model, price] of Object.entries(published)) {
+    const own = p[model];
+    const same = own && own.input === price.input && own.output === price.output;
+    if (!own || adopt || f[model]?.provider === provider) {
+      if (!same) changed.push(model);
+      p[model] = price;
+      f[model] = { provider, at: now };
+    } else if (!same && !f[model]) differs.push(model);
+  }
+  return { prices: p, from: f, changed, differs };
+}

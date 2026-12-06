@@ -1,4 +1,5 @@
 import { CircleCheck, Download, ExternalLink, FolderOpen, KeyRound, RefreshCw, Search, Sigma, Square, Trash2, Cpu } from "lucide-react";
+import { ownPrice, PriceSource } from "../components/PriceSource";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { SETUP_STEPS, type SetupStep } from "../../core/lean/setup-steps";
 import { isCheap, type Price } from "../../core/model/metered";
@@ -424,7 +425,7 @@ function PriceFields({ settings, model, saveSettings }: { settings: Settings; mo
       onSubmit={async (e) => {
         e.preventDefault();
         if (!valid) return;
-        await saveSettings({ prices: { ...settings.prices, [model]: { input: i, output: o } } });
+        await saveSettings(ownPrice(settings, model, { input: i, output: o }));
         setSaved(true);
         setTimeout(() => setSaved(false), 2500);
       }}
@@ -447,6 +448,7 @@ function PriceFields({ settings, model, saveSettings }: { settings: Settings; mo
         {!saved && price && unchanged && <span className="muted small">Saved: ${price.input} in, ${price.output} out</span>}
       </div>
       {problem && <div className="bad small">{problem}</div>}
+      <PriceSource settings={settings} model={model} provider={settings.provider} saveSettings={saveSettings} />
     </form>
   );
 }

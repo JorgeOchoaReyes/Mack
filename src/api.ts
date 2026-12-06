@@ -69,6 +69,10 @@ export const api = {
   checkUpstream: () => m().checkUpstream() as Promise<Upstream>,
   openExternal: (url: string) => m().openExternal(url),
   listModels: (provider?: ProviderId) => m().listModels(provider),
+  /** A provider's published prices as last read ($/M tokens), to compare with a price entered by hand. */
+  publishedPrices: (provider: ProviderId) => m().publishedPrices(provider),
+  /** Read the catalogues of the providers in use again and bring catalogue prices up to date. */
+  refreshPrices: () => m().refreshPrices() as Promise<Settings>,
   startProve: (problem: string, origin?: RunOrigin) => m().startProve(problem, origin),
   stopProve: () => m().stopProve(),
   onProveEvent: (cb: (e: RunEvent) => void) => m().onProveEvent((e) => cb(e as RunEvent)),

@@ -1418,3 +1418,7 @@ button.plan-proved-head .chev { color: var(--muted); transition: transform 0.12s
 .tune-input { width: 96px; padding: 3px 8px; font-size: 12.5px; }
 .tune-grid { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
 .tune-actions { position: sticky; bottom: -12px; margin: 0 -14px -12px; padding: 10px 14px 12px; background: var(--surface); border-top: 1px solid var(--border); }
+.price-source { margin-top: 4px; }
+.price-source.warn { color: #c99400; }
+[data-theme="dark"] .price-source.warn { color: #e8b400; }
+.price-source .link { display: inline-flex; align-items: center; gap: 3px; }

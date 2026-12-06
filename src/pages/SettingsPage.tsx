@@ -1,4 +1,5 @@
 import { Download, ExternalLink } from "lucide-react";
+import { ownPrice, PriceSource } from "../components/PriceSource";
 import { UPSTREAM } from "../../core/upstream";
 import { PROVIDERS, type ProviderId } from "../../core/model/providers";
 import { api, errorText, type Settings } from "../api";
@@ -404,7 +405,7 @@ function ProverModel({ settings, saveSettings }: { settings: Settings; saveSetti
     .filter(Boolean);
   const setPrice = (model: string, k: "input" | "output", v: number) => {
     const price = settings.prices[model];
-    void saveSettings({ prices: { ...settings.prices, [model]: { input: price?.input ?? 0, output: price?.output ?? 0, [k]: Math.max(0, v) } } });
+    void saveSettings(ownPrice(settings, model, { input: price?.input ?? 0, output: price?.output ?? 0, [k]: Math.max(0, v) }));
   };
   return (
     <>
@@ -449,6 +450,7 @@ function ProverModel({ settings, saveSettings }: { settings: Settings; saveSetti
               <input className="input" type="number" min={0} step={0.1} value={price?.input ?? ""} placeholder="input" onChange={(e) => setPrice(model, "input", Number(e.target.value) || 0)} />
               <input className="input" type="number" min={0} step={0.1} value={price?.output ?? ""} placeholder="output" onChange={(e) => setPrice(model, "output", Number(e.target.value) || 0)} />
             </div>
+            <PriceSource settings={settings} model={model} provider={settings.proverProvider} saveSettings={saveSettings} />
           </Field>
         );
       })}
