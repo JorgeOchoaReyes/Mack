@@ -121,6 +121,11 @@ describe("importing formal-conjectures", () => {
     // Namespaces are not part of the title; a variant keeps the name of the theorem it varies.
     expect(titleOf("Arxiv.«2104.00502».barker_conjecture.variants.odd", "x")).toBe("Barker conjecture odd");
     expect(titleOf("ComplexityTheory.P_ne_NP", "x")).toBe("P ne NP");
+    // Generic names get their source, so 120 "Conjecture"s can be told apart.
+    expect(titleOf("OeisA179524.conjecture3", "x")).toBe("OEIS A179524 · Conjecture 3");
+    expect(titleOf("OeisA190969.conjecture_2", "x")).toBe("OEIS A190969 · Conjecture 2");
+    expect(titleOf("Arxiv.«1207.5099».conjecture", "x")).toBe("arXiv 1207.5099 · Conjecture");
+    expect(titleOf("Green24.variants.conjecture", "x")).toBe("Green 24 · Conjecture");
     expect(splitAttrs('category research open, AMS 5 11, formal_proof using lean4 at "a,b"')).toEqual(["category research open", "AMS 5 11", 'formal_proof using lean4 at "a,b"']);
     expect(kindOfCategory(["category test"])).toBeUndefined();
   });

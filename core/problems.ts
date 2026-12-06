@@ -419,10 +419,25 @@ export function titleOf(decl: string, path: string): string {
     .join(" ")
     .replace(/_/g, " ")
     .replace(/([a-z])([A-Z])/g, "$1 $2")
+    .replace(/([a-z])(\d)/g, "$1 $2")
     .trim();
   const file = path.split("/").pop()?.replace(/\.lean$/, "") ?? "";
   const t = words || file;
-  return t.charAt(0).toUpperCase() + t.slice(1);
+  const title = t.charAt(0).toUpperCase() + t.slice(1);
+  // A name that says nothing on its own ("Conjecture 3": there are hundreds) gets its source in front.
+  const source = sourceOf(decl);
+  return source && /^(conjecture|problem|question|theorem|claim|main|lemma|statement)( \d+[a-z]?)?$/i.test(title) ? `${source} · ${title}` : title;
+}
+
+/** Where a statement comes from, from its first namespace: "OEIS A179524", "arXiv 1207.5099", "Green 24". */
+function sourceOf(decl: string): string {
+  const oeis = /^Oeis(A\d+)\b/i.exec(decl);
+  if (oeis) return `OEIS ${oeis[1].toUpperCase()}`;
+  const arxiv = /^Arxiv\.«([^»]+)»/.exec(decl);
+  if (arxiv) return `arXiv ${arxiv[1]}`;
+  const first = decl.split(".")[0];
+  if (!/^[A-Z]/.test(first)) return "";
+  return first.replace(/([a-z])([A-Z\d])/g, "$1 $2");
 }
 
 // --- Credit -------------------------------------------------------------------
