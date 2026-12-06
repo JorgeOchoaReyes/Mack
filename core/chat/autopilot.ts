@@ -30,16 +30,16 @@ export const MAX_EXTEND_ASKS = 2;
 export const FAILED_TURN =
   "The last turn failed with an error (above). Continue from where it stopped: take the next step with your tools, working around the error if it was caused by a call you made.";
 export const MAKE_PLAN =
-  "Make the plan with plan_update, following \"Making the plan\" in your instructions: goal and outlook, what is known, the statement frozen in Lean, the route split into small lemmas (easiest lemmas and special cases first, the main theorem last), small cases, assembly and a fallback. Then start on the first step with your tools in this same turn.";
+  "Make the plan with plan_update, following \"Making the plan\" in your instructions: goal and outlook, what is known, the statement frozen in Lean, then a direct attempt on it with start_proof \"decompose\", and partial results for a problem out of reach. Plan a sketch and lemmas only after the direct attempt fails, from what it reported. Then start on the first step with your tools in this same turn.";
 
 const STOP_ONLY_IF =
   "Stop only if the problem itself (not just this plan's goal) is completely solved and verified, or if you cannot go on without something only the person can give (a key, a file, a decision with real cost); then say exactly that.";
 
 /** Sent once when a fresh plan has no Lean step: a plan of reading and thinking alone proves nothing. */
 export const REWORK_PLAN =
-  'The plan has no Lean step yet, so nothing in it can be proved. Rework it with plan_update following "Making the plan" in your instructions: freeze the main statement in Lean, split the route into small lemmas, one Lean step each (easiest first), with the main theorem last. Then start on the first step in this same turn.';
+  'The plan has no Lean step yet, so nothing in it can be proved. Rework it with plan_update following "Making the plan" in your instructions: freeze the main statement in Lean and attempt it directly with start_proof "decompose"; plan a sketch and lemmas only if that fails. Then start on the first step in this same turn.';
 
-export const EXTEND_PLAN = `Every step of the plan is done, stuck or dropped. That ends this plan, not the work: do not write a summary and stop. If the plan's goal is reached but the problem is still open, set the next, larger goal with plan_update and add its steps; the next result your last report points to is the obvious first one. Build the new steps the way "Making the plan" in your instructions says: the lemmas and special cases the next result rests on, easiest first, each its own frozen file, before the result itself. Then start the first new step with your tools in this same turn. ${STOP_ONLY_IF}`;
+export const EXTEND_PLAN = `Every step of the plan is done, stuck or dropped. That ends this plan, not the work: do not write a summary and stop. If the plan's goal is reached but the problem is still open, set the next, larger goal with plan_update and add its steps; the next result your last report points to is the obvious first one. Build the new steps the way "Making the plan" in your instructions says: freeze the next result and attempt it directly first with start_proof "decompose"; sketch it and add lemmas only for what that attempt could not prove. Then start the first new step with your tools in this same turn. ${STOP_ONLY_IF}`;
 
 /** A sentence of the reply that names further work, to hand back to the model. */
 export function namedNextWork(reply: string): string | undefined {
@@ -103,7 +103,7 @@ export function autopilotNext(o: { plan: Plan; failed: boolean; extendAsks: numb
   const goal = goalOf(o.plan);
   if (open.length)
     return {
-      message: `Continue with the plan${goal ? ` toward the main goal ("${goal}")` : ""}: take the next open step (${open[0].id}: ${open[0].title}), or the most useful one, with your tools in this turn, and report briefly, saying how it moves the main goal forward. If it is too big to prove in one go, or has failed before, split it into smaller lemmas with plan_update and prove those first.`,
+      message: `Continue with the plan${goal ? ` toward the main goal ("${goal}")` : ""}: take the next open step (${open[0].id}: ${open[0].title}), or the most useful one, with your tools in this turn, and report briefly, saying how it moves the main goal forward. If it is a statement nothing has tried yet, attempt it directly with start_proof "decompose" first; split it into a sketch and lemmas with plan_update only if that fails, from what the attempt reported.`,
       extendAsks: 0,
     };
   if (o.extendAsks >= MAX_EXTEND_ASKS)
