@@ -1,6 +1,7 @@
 // Typed access to the main process (electron/preload.ts).
 
 import type { CatalogIndex, ProblemStatus } from "../core/problems";
+import type { Tuning } from "../core/tune";
 import type { SetupEvent } from "../core/lean/setup-steps";
 import type { ProveEvent } from "../core/prove";
 import type { ProviderId } from "../core/model/providers";
@@ -102,6 +103,10 @@ export const api = {
   problemsIndex: () => m().problemsIndex() as Promise<CatalogIndex>,
   problemsStatus: () => m().problemsStatus() as Promise<ProblemStatus>,
   problemsStart: (id: string) => m().problemsStart(id) as Promise<Project>,
+  /** Settings proposed for a chat's problem by one quick model call (core/tune.ts); nothing is applied. */
+  proposeTuning: (projectId: string) => m().proposeTuning(projectId) as Promise<Tuning>,
+  /** Apply a (possibly edited) tuning to one chat, or remove it with null. */
+  setTuning: (projectId: string, sessionId: string, tuning: Tuning | null) => m().setTuning(projectId, sessionId, tuning) as Promise<Tuning | null>,
   removeProject: (id: string) => m().removeProject(id) as Promise<void>,
   renameProject: (id: string, name: string) => m().renameProject(id, name) as Promise<Project>,
   getPlan: (projectId: string) => m().getPlan(projectId) as Promise<Plan>,
