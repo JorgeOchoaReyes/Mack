@@ -31,6 +31,7 @@ export function ProblemsPage({ onStarted }: Props) {
   const [status, setStatus] = useState<ProblemStatus>({});
   const [error, setError] = useState("");
   const [query, setQuery] = useState("");
+  const [copied, setCopied] = useState("");
   const [kind, setKind] = useState<ProblemKind | "all">("all");
   const [collection, setCollection] = useState("all");
   // Points: the least a problem must be worth (0 for any), and the order of the list.
@@ -67,7 +68,7 @@ export function ProblemsPage({ onStarted }: Props) {
       if (collection !== "all" && p.collection !== collection) return false;
       if (unsolved && (p.kind !== "open" || status[p.id]?.solvedBy)) return false;
       if (!words.length) return true;
-      const hay = `${p.title} ${p.decl} ${p.excerpt} ${p.collection}`.toLowerCase();
+      const hay = `${p.id} ${p.title} ${p.decl} ${p.excerpt} ${p.collection}`.toLowerCase();
       return words.every((w) => hay.includes(w));
     });
     // A stable sort: problems worth the same keep the catalogue's order.
@@ -112,7 +113,7 @@ export function ProblemsPage({ onStarted }: Props) {
       <div className="problems-filters">
         <label className="problems-search">
           <Search size={14} />
-          <input className="input" placeholder="Search: Erdős 3, primes, graph colouring…" value={query} onChange={(e) => setQuery(e.target.value)} />
+          <input className="input" placeholder="Search: Erdős 3, primes, OEIS A179524, or a problem ID…" value={query} onChange={(e) => setQuery(e.target.value)} />
         </label>
         <select className="input" value={kind} onChange={(e) => setKind(e.target.value as ProblemKind | "all")}>
           <option value="all">Every kind</option>
@@ -184,6 +185,9 @@ export function ProblemsPage({ onStarted }: Props) {
                   </p>
                 )}
                 <div className="muted small problem-meta">
+                  <button className="problem-id" title="This problem's catalogue ID: click to copy it. Search by it to find the problem again." onClick={() => void navigator.clipboard.writeText(p.id).then(() => setCopied(p.id))}>
+                    {copied === p.id ? "Copied" : p.id}
+                  </button>
                   <span>{p.collection}</span>
                   <code>{p.decl}</code>
                   <a href={`https://github.com/${p.source.repo}/blob/${p.source.ref}/${p.source.path}#L${p.source.line}`} target="_blank" rel="noreferrer">
