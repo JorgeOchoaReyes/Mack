@@ -133,7 +133,7 @@ async function run(call: ToolCall, c: ExecutorContext): Promise<string> {
       const path = str(a.path, "path");
       const problem = await readFile(await confine(c.root, path), "utf8");
       c.proverFirst?.mark(path.replace(/\\/g, "/").replace(/^\.\//, ""));
-      return c.startProof(problem, a.mode === "single" ? "single" : a.mode === "decompose" ? "decompose" : a.mode === "research" ? "research" : "search", path.replace(/\\/g, "/").replace(/^\.\//, ""));
+      return c.startProof(problem, a.mode === "single" ? "single" : a.mode === "search" ? "search" : a.mode === "research" ? "research" : "decompose", path.replace(/\\/g, "/").replace(/^\.\//, ""));
     }
     case "remove_file": {
       const file = await confine(c.root, str(a.path, "path"));

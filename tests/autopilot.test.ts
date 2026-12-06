@@ -69,15 +69,16 @@ describe("Autopilot turns that do nothing", () => {
   });
 });
 
-describe("Autopilot works bottom-up", () => {
-  it("tells the model to prove the small pieces before the main result, and to split what fails", async () => {
+describe("Autopilot tries first and splits only what fails", () => {
+  it("tells the model to attempt a statement directly, and to sketch and split only on failure", async () => {
     const { AUTO_PROMPT } = await import("../core/chat/agent");
-    expect(AUTO_PROMPT).toMatch(/Work bottom-up/);
-    expect(AUTO_PROMPT).toMatch(/fails twice is too big: split it/);
-    expect(MAKE_PLAN).toMatch(/easiest lemmas and special cases first, the main theorem last/);
-    expect(EXTEND_PLAN).toMatch(/easiest first/);
+    expect(AUTO_PROMPT).toMatch(/Try first, split only what fails/);
+    expect(AUTO_PROMPT).toMatch(/fails twice is too big or false/);
+    expect(AUTO_PROMPT).toMatch(/compiles with only those \\`sorry\\`s|compiles with only those `sorry`s/);
+    expect(MAKE_PLAN).toMatch(/direct attempt on it with start_proof "decompose"/);
+    expect(EXTEND_PLAN).toMatch(/attempt it directly first/);
     const r = autopilotNext({ scopeAsked: true, plan: plan(step("1", "todo")), failed: false, extendAsks: 0 });
-    expect("message" in r && r.message).toMatch(/split it into smaller lemmas/);
+    expect("message" in r && r.message).toMatch(/attempt it directly with start_proof "decompose" first/);
   });
 });
 
@@ -85,7 +86,7 @@ describe("Autopilot's plan", () => {
   it("follows a recipe, and a fresh plan without a Lean step is sent back once", async () => {
     const { AUTO_PROMPT } = await import("../core/chat/agent");
     const { REWORK_PLAN } = await import("../core/chat/autopilot");
-    expect(AUTO_PROMPT).toMatch(/# Making the plan[\s\S]*One step per lemma[\s\S]*Assembly[\s\S]*Fallback/);
+    expect(AUTO_PROMPT).toMatch(/# Making the plan[\s\S]*Direct attempt[\s\S]*Sketch from what failed[\s\S]*Screen the steps[\s\S]*Assembly[\s\S]*Partial results/);
     expect(MAKE_PLAN).toMatch(/Making the plan/);
     const words = (status: PlanStep["status"]): PlanStep => ({ id: "1", title: "read", kind: "read", status });
     expect(autopilotNext({ scopeAsked: true, plan: plan(words("todo")), failed: false, extendAsks: 0 })).toEqual({ message: REWORK_PLAN, extendAsks: 0 });
@@ -108,7 +109,7 @@ describe("Autopilot keeps the main goal in view", () => {
     // Not instead of an error, a missing plan or an idle correction.
     expect(autopilotNext({ scopeAsked: true, plan: p, failed: true, extendAsks: 0, turn: GOAL_EVERY })).toMatchObject({ message: FAILED_TURN });
     const { AUTO_PROMPT } = await import("../core/chat/agent");
-    expect(AUTO_PROMPT).toMatch(/Never lose the main goal/);
+    expect(AUTO_PROMPT).toMatch(/Keep the main goal in view/);
   });
 });
 

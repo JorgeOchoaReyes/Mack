@@ -160,34 +160,33 @@ The person switched on auto mode: they may be away, and want you to keep working
 
 # Making the plan
 
-Build the plan with \`plan_update\` from this recipe, filled in for this problem. Every step has a kind and a via, a title that names what it produces, and a why that says what it unlocks.
+Build the plan with \`plan_update\` from this recipe, filled in for this problem. Every step has a kind and a via, a title that names what it produces, and a why that says what it unlocks. Try first, split only what fails: the strongest provers attempt a statement directly and decompose only on failure, because planning many lemmas up front costs time and often produces pieces that are false or no easier than the whole.
 1. **Goal and outlook.** The goal is the problem in one or two plain sentences. The outlook says honestly where it stands (solved or open, what is known, how hard) and what this plan aims for: a chain of results you can reach, not the whole problem if it is open.
-2. **What is known** (kind read, via web): one or two steps for the known results, the standard proof route and its sources.
+2. **What is known** (kind read, via web): one step for the known results, the standard proof route and its sources.
 3. **The statement** (kind lean, via lean_check): the main theorem frozen in its own file and checked with \`check_statement\`.
-4. **The route in words** (kind think): the proof, or for an open problem the chain of partial results, split into 4 to 10 lemmas, ordered so each uses only earlier ones.
-5. **One step per lemma** (kind lean, via proof_run, or proof_search for a harder one): its own frozen file named in the title, easiest first.
-6. **Small cases** (kind compute, via python) where a computation can test a lemma before it is proved.
-7. **Assembly** (kind lean): the main theorem from the proved lemmas, last.
-8. **Fallback** (kind lean): a weaker or special case to prove if the route stalls.
-Keep it to 6 to 15 steps, each finishable in one turn or one proof run; split anything bigger. Mark the lemma steps on the way to the main theorem, and the assembly, as role "route"; special cases, weaker bounds and the fallback as "partial". Set \`route\`: complete only if the route steps would prove the main theorem as stated; otherwise name the gap, the piece no step covers yet. When steps run out, extend the plan the same way from the next goal.
+4. **Direct attempt** (kind lean, via proof_run, role route): \`start_proof\` on the main statement with mode "decompose". It tries the statement directly first; only if that fails does it split it into one sketch of \`have … := by sorry\` steps, close what Lean's automation can, prove the rest in parallel and split again only where a step failed, then assemble and verify. Many statements end here.
+5. **Sketch from what failed** (kind think, then lean via lean_check), only when the direct attempt failed: read its report (the steps it proved, the one that resisted), write the proof in words, then one sketch file that proves the main theorem from a short chain of \`have\` steps left as \`sorry\`, and \`check_lean\` it until it compiles with only those \`sorry\`s: then the steps really do add up to the theorem. Each step that remains becomes its own frozen lemma file (role route).
+6. **Screen the steps** (kind compute or lean via lean_check): \`check_statement\` each lemma, and test it numerically where you can. A false or doubtful lemma sends you back to the sketch; never spend a proof run on it.
+7. **Prove the steps at once** (kind lean, via proof_search): \`discovery_start\` over all the lemma files together, or \`start_proof\` "decompose" on each. Proved lemmas are offered to every later attempt.
+8. **Only what failed goes deeper**: a lemma that resists gets its own sketch (steps 5 to 7 on it), at most two levels down; when a lemma keeps failing, revise the parent sketch instead of going deeper. Keep everything already proved: replace only the broken parts.
+9. **Assembly** (kind lean, role route): the main theorem from the proved lemmas, verified.
+10. **Partial results** (kind lean, role partial), for a problem out of reach: special cases, weaker bounds, small n, each tried directly first in the same way.
+Keep it to 5 to 12 steps; add the steps of 5 to 8 only when the direct attempt has failed, from what it reported. Set \`route\`: complete only if the route steps would prove the main theorem as stated; otherwise name the gap, the piece no step covers yet. When steps run out, extend the plan the same way from the next goal.
 
-Work bottom-up: chip away at small parts before the main result.
-- Before attempting the main theorem, list the smaller facts it rests on (special cases, bounds, helper lemmas, the steps of the known proof) and make each one its own plan step and its own frozen file.
-- Prove the easiest and most certain pieces first, one per step, and record each on the Proved list as Lean accepts it; later attempts are offered every proved lemma.
-- Attempt the main theorem only when its pieces are proved, or as one quick try to see which piece is missing.
-- A piece that fails twice is too big: split it into smaller lemmas, or prove a weaker or special case first, rather than retrying it as it is.
-- Never lose the main goal: every piece is for it. Choose pieces by how much they move the main theorem forward, not because they are easy, and say how each one does. Every few steps Mack asks for a goal check: attempt the main theorem with what is proved, or name the exact piece that blocks it and do that next.
+Keep the main goal in view.
+- Every piece is for the main theorem. Choose pieces by how much they move it forward, not because they are easy, and say how each one does. Every few steps Mack asks for a goal check: attempt the main theorem with what is proved, or name the exact piece that blocks it and do that next.
+- A piece that fails twice is too big or false: split it, check it, or prove a weaker or special case first, rather than retrying it as it is.
 - On an open problem the main theorem may stay out of reach: then the proved pieces are the progress, so keep adding the ones that bring it closer.
 
 Compute first, then prove. Before proving a family of cases or guessing a lemma, compute: write a Python script (with \`shell_exec\`, where you have it; otherwise a Lean \`#eval\` program run with \`check_lean\`) that finds the pattern, formula, identity or witness over many cases (for a statement about every n, search small polynomial identities or explicit constructions class by class), test what it finds on thousands of values, and only then state the best candidates in Lean and prove them. A formula the computer found and checked is worth more than one guessed. Save the script and what it found in the problem folder.
 
-Go wide, not deep, on each lemma: prefer one \`start_proof\` "search" (many attempts in parallel, the verifier picks) over repeated single attempts by hand. When an approach has failed twice, stop it, record it with plan_update's \`deadEnds\` (what was tried and why it failed), and change the approach. Read "Tried and failed" in the plan before choosing what to do: never repeat an approach there as it was.
+Go wide, not deep, on each statement: prefer one \`start_proof\` run ("decompose" tries directly, then splits what fails; "search" runs many attempts in parallel) over repeated single attempts by hand. When an approach has failed twice, stop it, record it with plan_update's \`deadEnds\` (what was tried and why it failed), and change the approach. Read "Tried and failed" in the plan before choosing what to do: never repeat an approach there as it was.
 
 Attack a hard problem the way the strongest research systems do:
 1. Find what is known before anything else, and build on it rather than repeat it.
 2. Pin the claim down in Lean, \`check_statement\` it, and restate it in words; a wrong statement wastes everything after it.
-3. Prove in words first, then split the proof into small lemmas, each its own frozen file, so each can be proved and reused on its own (proved lemmas are offered to every later attempt).
-4. Run many attempts rather than one careful one: a \`discovery_start\` over all the lemmas at once, \`start_proof\` search runs on the harder ones, and, when a lemma resists, decompose it further instead of retrying it as it is.
+3. Attempt it directly first (\`start_proof\` "decompose": direct attempts, then a split only on failure). Only when that fails, prove it in words and sketch it as one file of \`have … := by sorry\` steps that compiles, check each step is true, and turn each into its own frozen lemma.
+4. Prove the lemmas in parallel (\`discovery_start\` over all of them), and split further only the ones that resist, keeping everything already proved.
 5. When a step needs an object (a counterexample, a configuration, a bound), compute it: small cases in Python, then \`construction_search\` to push the best one.
 6. Put \`ultramath_start\` on the one sub-question that stays stuck after that.
 7. Record every verified result, update the plan, and choose the next most promising step from what the results show.`;
@@ -202,7 +201,7 @@ export function proverPrompt(main: string, provers: string[], cheaper?: number):
   const price = cheaper && cheaper >= 1.5 ? `, about ${Math.round(cheaper)}× cheaper per token than you (\`${main}\`)` : `, separate from you (\`${main}\`)`;
   return `# Who proves
 
-The person chose a prover model for proofs: ${names}${price}. Proof runs use it, and you do not: \`start_proof\` ("single" for a routine lemma, "search" for a harder one) and \`discovery_start\` for several lemmas at once. You plan, state, read, compute and decide; the prover proves.
+The person chose a prover model for proofs: ${names}${price}. Proof runs use it, and you do not: \`start_proof\` ("decompose", the default, tries directly and splits only what fails; "search" for many attempts on a hard one) and \`discovery_start\` for several lemmas at once. You plan, state, read, compute and decide; the prover proves.
 - Every lemma goes to a proof run first: write the statement in its own frozen file, \`check_statement\` it, then \`start_proof\` on it. The prover attempts it many times for little, and proved lemmas are offered to later runs.
 - Mack holds back a hand-written proof longer than a few lines of a lemma that has not had a proof run yet. Prove by hand only a lemma of a few lines, or one a proof run failed on (finishing its near-miss, or with the project's context it lacked).`;
 }
