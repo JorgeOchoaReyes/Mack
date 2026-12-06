@@ -1407,3 +1407,14 @@ button.plan-proved-head .chev { color: var(--muted); transition: transform 0.12s
 .plan-route-ask:hover { border-color: var(--accent-edge); }
 .problem-id { border: 1px solid var(--border); background: var(--sunken); color: var(--text); font: 500 11px var(--mono); padding: 0 6px; border-radius: 5px; cursor: pointer; }
 .problem-id:hover { border-color: var(--accent-edge); }
+
+/* /tune: the settings chosen for one problem. */
+.tune-list { display: grid; gap: 8px; }
+.tune-row { display: grid; gap: 2px; padding: 8px 12px; border: 1px solid var(--border); border-radius: 10px; background: var(--surface); }
+.tune-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 4px 12px; }
+.tune-value { color: var(--accent-text); }
+.tune-row.changed { border-color: color-mix(in srgb, var(--accent-edge) 60%, var(--border)); }
+.tune-edit { display: inline-flex; align-items: center; gap: 8px; }
+.tune-input { width: 96px; padding: 3px 8px; font-size: 12.5px; }
+.tune-grid { grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); }
+.tune-actions { position: sticky; bottom: -12px; margin: 0 -14px -12px; padding: 10px 14px 12px; background: var(--surface); border-top: 1px solid var(--border); }

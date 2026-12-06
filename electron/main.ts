@@ -20,6 +20,7 @@ import type { ProveEvent } from "../core/prove";
 import { lemmaSource, type Lemma } from "../core/prepare";
 import { describeDecls, describePremises, MathlibIndex, mathlibRev, mathlibSource, nameHints, renameFor, premises, searchDecls } from "../core/lean/mathlib-index";
 import { describeEnvironment, probeEnvironment } from "../core/environment";
+import { applyTuning, type Tuning } from "../core/tune";
 import { readPlan } from "../core/chat/plan";
 import { search, type SearchEvent } from "../core/search/search";
 import { DEFAULT_LIMITS, type Limits } from "../core/search/tree";
@@ -634,7 +635,8 @@ function newMeter(s: Settings, model: string, spent = 0, capped = true): { meter
 
 /** Where a proof run came from: its project and, when it proves a project file as saved, that file. */
 /** Where a proof run came from; `signal` stops it (the chat's Stop button). */
-export type RunOrigin = { projectId?: string; file?: string; signal?: AbortSignal };
+/** Where a run comes from; a chat passes its tuning (/tunetoproblem), laid over the person's settings for the run. */
+export type RunOrigin = { projectId?: string; file?: string; signal?: AbortSignal; tuning?: Tuning };
 
 /** The index of the Lean workspace's Mathlib, one per workspace, built on first use and cached per Mathlib version. */
 let mathlib: { workspace: string; index: MathlibIndex } | null = null;
@@ -723,7 +725,8 @@ const proofStore = () => (proofs ??= new ProofStore(userData("proofs.jsonl")));
 /** One proof run in the given mode, recorded in the run history. Shared by the Prove screen and the chat's `start_proof`. */
 async function runProof(problem: string, mode: RunMode, forward: (ev: RunEvent) => void, origin: RunOrigin = {}): Promise<RunRecord> {
   if (proving) throw new Error("a proof run is already in progress");
-  const s = { ...readSettings(), mode };
+  // A chat's tuning (core/tune.ts) is laid over the person's settings for the runs it starts.
+  const s = applyTuning({ ...readSettings(), mode }, origin.tuning ?? null);
   const model = s.models[s.provider];
   if (!model) throw new Error(`Choose a ${providerInfo(s.provider).label} model in Setup first.`);
   const needsLean = s.mode !== "ultramath" || problemKind(problem) === "lean";

@@ -7,6 +7,8 @@ import { BrowserWindow, dialog, ipcMain, shell } from "electron";
 import { copyFileSync, existsSync, mkdirSync, readdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import { basename, extname, join } from "node:path";
+import { readFile } from "node:fs/promises";
+import { applyTuning, cleanOverrides, parseTuning, TUNE_SYSTEM, tuneRequest, type Tuning } from "../core/tune";
 import { checkTools, proverPrompt, runSubAgent, runTurn, type Attachment, type ChatEvent, type ChatSession, type StoredMessage, type ToolOutcome } from "../core/chat/agent";
 import { execute, verifyFiles, type SessionHooks } from "../core/chat/executor";
 import { prBody, verifiedPairs, type Verdict } from "../core/chat/pr";
@@ -316,7 +318,8 @@ export function registerChat(d: Deps): ChatControl {
 
   /** The settings, model and provider for a chat; with a session, the provider counts that chat's spend. Only the global limit stops a chat. */
   const settingsFor = (session?: ChatSession, ctl?: AbortController) => {
-    const s = d.readSettings();
+    // The chat's tuning (/tunetoproblem, core/tune.ts) is laid over the person's settings for this chat only.
+    const s = applyTuning(d.readSettings(), session?.tuning ?? null);
     const model = s.models[s.provider];
     if (!model) throw new Error("Choose a model in Setup first.");
     let provider = d.makeProvider(s);
@@ -481,7 +484,7 @@ export function registerChat(d: Deps): ChatControl {
             (ev) => {
               if (ev.type === "status") send({ sessionId: session.id, event: { type: "status", message: ev.message } });
             },
-            { projectId: session.projectId, file: path, signal: ctl.signal },
+            { projectId: session.projectId, file: path, signal: ctl.signal, ...(session.tuning ? { tuning: session.tuning } : {}) },
           );
           // What the run spent counts toward this chat, by model, beside the chat's own calls.
           const runSpend = record.spentByModel ?? (record.spentUsd ? { [record.model]: record.spentUsd } : {});
@@ -1364,6 +1367,50 @@ export function registerChat(d: Deps): ChatControl {
     const proj = addProject(name, folder);
     await writePlan(folder, startPlan(entry));
     return proj;
+  });
+
+  /**
+   * /tunetoproblem: one quick call to the main model proposes proof settings for a chat's problem (core/tune.ts). The
+   * problem is its Goal.lean, with the catalogue entry it came from when there is one. Nothing is applied: the person
+   * reviews, edits and applies the proposal (chat:setTuning).
+   */
+  async function proposeTuning(projectId: string): Promise<Tuning> {
+    const p = project(projectId);
+    const goal = await readFile(join(p.folder, GOAL_FILE), "utf8").catch(() => "");
+    if (!goal) throw new Error("This problem has no Goal.lean to tune for.");
+    let meta: { kind?: string; difficulty?: string; collection?: string; ams?: number[] } = {};
+    try {
+      const id = (JSON.parse(await readFile(join(p.folder, PICK_FILE), "utf8")) as { id?: string }).id;
+      const entry = id ? (await catalogIndex()).problems.find((x) => x.id === id) : undefined;
+      if (entry) meta = { kind: entry.kind, difficulty: entry.difficulty, collection: entry.collection, ams: entry.ams };
+    } catch {
+      // A problem the person wrote: the statement alone.
+    }
+    const s = d.readSettings();
+    const { model, provider } = settingsFor();
+    const r = await provider.chat({
+      model,
+      messages: [
+        { role: "system", content: TUNE_SYSTEM },
+        { role: "user", content: tuneRequest({ title: p.name, statement: goal, ...meta }, s) },
+      ],
+      maxTokens: 4096,
+      temperature: 0,
+      reasoningEffort: "low",
+    });
+    return parseTuning(r.content, s, model);
+  }
+  ipcMain.handle("chat:proposeTuning", async (_e, projectId: string) => proposeTuning(String(projectId)));
+  /** Apply a tuning to one chat (the person may have edited it), or remove it with null: the chat uses their settings. */
+  ipcMain.handle("chat:setTuning", async (_e, projectId: string, sessionId: string, t: Tuning | null) => {
+    const session = loadSession(String(projectId), String(sessionId));
+    if (!session) throw new Error("That chat is gone.");
+    if (t && typeof t === "object") {
+      const overrides = cleanOverrides((t.overrides ?? {}) as Record<string, unknown>, d.readSettings());
+      session.tuning = { overrides, why: t.why ?? {}, summary: String(t.summary ?? "").slice(0, 600), model: String(t.model ?? ""), at: Date.now() };
+    } else delete session.tuning;
+    saveSession(session);
+    return session.tuning ?? null;
   });
 
   /**

@@ -13,6 +13,7 @@
 // tool calls have returned; a due reminder starts a turn inside a frame that
 // marks it as the agent's own note, never as the person's words.
 
+import type { Tuning } from "../tune";
 import type { ChatMessage, ModelProvider, ReasoningEffort } from "../model/provider";
 import { framedMemory } from "./memory";
 import { checkpoint, CHECKPOINT_PREFIX } from "./suggestions";
@@ -57,6 +58,8 @@ export type ChatSession = {
   proofCostByModel?: Record<string, number>;
   /** The frozen files this chat started proof runs on: a long proof by hand of one of them is let through. */
   proofRunPaths?: string[];
+  /** Settings tuned to this chat's problem (/tunetoproblem, core/tune.ts), laid over the person's for this chat only. */
+  tuning?: Tuning;
   /** Memory lines the agent cited as having changed what it did. */
   citations?: string[];
   /** The older part of a long conversation, replaced by a summary for the model: messages before `upto`. */

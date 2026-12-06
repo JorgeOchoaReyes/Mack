@@ -22,6 +22,7 @@ import {
 } from "../api";
 import { CodeEditor } from "../components/CodeEditor";
 import { Activity } from "../components/chat/Activity";
+import { TunePanel } from "../components/chat/TunePanel";
 import { freshLiveness, LiveStatus, nextLiveness, type Liveness } from "../components/chat/LiveStatus";
 import { Composer, type SlashCommand } from "../components/chat/Composer";
 import { Markdown, splitChoices, visible } from "../components/chat/Markdown";
@@ -133,7 +134,7 @@ export function ChatPage({ project, hasProjects, onCreateProject, incomingDraft,
   const [error, setError] = useState("");
   const [suggestion, setSuggestion] = useState<string | null>(null);
   const [approvals, setApprovals] = useState<PendingApproval[]>([]);
-  const [panel, setPanel] = useState<"none" | "memory" | "tools" | "review" | "swarms" | "cloud" | "models" | "cost">("none");
+  const [panel, setPanel] = useState<"none" | "memory" | "tools" | "review" | "swarms" | "cloud" | "models" | "cost" | "tune">("none");
   const [secretMarks, setSecretMarks] = useState<Record<number, Finding[]>>({});
   const [planOpen, setPlanOpenState] = useState(planOpenAtStart);
   /** The list of chats at the left; folded to a narrow rail when closed. */
@@ -427,6 +428,7 @@ I am new to this. Explain the problem in plain words, tell me honestly how hard 
       },
     },
     { name: "/models", hint: "Which models do the work: the chat and plan, and the proof attempts", group: "Panels", run: () => setPanel("models") },
+    { name: "/tunetoproblem", hint: "Settings for this chat, proposed for its problem: review, edit, apply or reset", group: "Panels", run: () => setPanel("tune") },
     { name: "/memory", hint: "What Mack remembers about this problem", group: "Panels", run: () => setPanel("memory") },
     { name: "/review", hint: "Uncommitted changes; open a pull request", group: "Panels", run: () => setPanel("review") },
     { name: "/pr", hint: "Open a pull request with this chat's work: in your repository or the Mack one", group: "Panels", run: () => setPanel("review") },
@@ -438,7 +440,8 @@ I am new to this. Explain the problem in plain words, tell me honestly how hard 
   latest.current = { send: (c: string) => sendMessage(false, c), open: onOpenInProve };
   const sessionApprovals = approvals.filter((a) => a.sessionId === session?.id);
   const otherApprovals = approvals.filter((a) => a.sessionId !== session?.id);
-  const effort = session?.effort ?? settings.chatEffort;
+  // The chat's own level, else its tuning's (/tunetoproblem), else the person's setting.
+  const effort = session?.effort ?? (session?.tuning?.overrides.chatEffort as typeof settings.chatEffort | undefined) ?? settings.chatEffort;
 
   return (
     <div className="chat" ref={chatBox} style={{ gridTemplateColumns: `${sideShown}px 0 minmax(0, 1fr)${planOpen ? ` 0 ${planShown}px` : ""}` }}>
@@ -560,6 +563,7 @@ I am new to this. Explain the problem in plain words, tell me honestly how hard 
           ))}
         {panel === "cost" && session && <CostPanel session={session} settings={settings} onClose={() => setPanel("none")} />}
         {panel === "models" && <ModelsPanel settings={settings} chatEffort={effort} onClose={() => setPanel("none")} />}
+        {panel === "tune" && projectId && <TunePanel projectId={projectId} sessionId={session?.id} tuning={session?.tuning} settings={settings} onChanged={() => void reloadSession()} onClose={() => setPanel("none")} />}
         {panel === "tools" && <ToolsPanel health={health} settings={settings} saveSettings={saveSettings} sessionId={session?.id} onClose={() => setPanel("none")} />}
 
         <div
