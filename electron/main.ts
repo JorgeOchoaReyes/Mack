@@ -28,7 +28,7 @@ import { DEFAULT_ULTRAMATH, problemKind, ultramath, type UltramathEvent, type Ul
 import { checkUpstream } from "../core/upstream";
 import { diagnosticsText, issueUrl, openIssues, type Diagnostics, type FeedbackKind } from "../core/feedback";
 import os from "node:os";
-import { ASSUMED_PRICE, formatUsd, metered, priceFor, type Meter, type Price } from "../core/model/metered";
+import { ASSUMED_PRICE, formatUsd, mergePublished, metered, priceFor, type Meter, type Price, type PriceSource } from "../core/model/metered";
 import { Ledger, type Period } from "../core/model/ledger";
 import type { ModelProvider } from "../core/model/provider";
 import { registerChat } from "./chat";
@@ -118,6 +118,10 @@ export type Settings = {
   maxCostPerSession: number;
   /** Model prices, USD per million tokens, by model id. */
   prices: Record<string, Price>;
+  /** Which of those came from a provider's catalogue (refreshed whenever it is read); the rest the person entered. */
+  priceFrom?: Record<string, PriceSource>;
+  /** Set once the first refresh after price sources were tracked has adopted every catalogue price. */
+  pricesAdopted?: string[];
   /** The price counted for a model with none entered: high, so limits stop an unpriced model early. */
   assumedPrice: Price;
   /** Download and install new Mack releases from GitHub. */
@@ -218,6 +222,7 @@ const DEFAULTS: Settings = {
   globalLimit: 10,
   globalPeriod: "month",
   prices: {},
+  priceFrom: {},
   assumedPrice: ASSUMED_PRICE,
   useRepl: true,
   searchWorker: "fixed",
@@ -618,11 +623,33 @@ ipcMain.handle("models:list", async (_e, id?: ProviderId) => {
   const s = readSettings();
   const provider = makeBaseProvider(s, isProvider(id) ? id : s.provider);
   const models = await provider.listModels();
-  // A catalogue that publishes prices fills in the ones the person has not set.
-  const published = await provider.listPrices().catch(() => ({}));
-  const missing = Object.fromEntries(Object.entries(published).filter(([m]) => !s.prices[m]));
-  if (Object.keys(missing).length) writeSettings({ prices: { ...s.prices, ...missing } });
+  await refreshPrices(isProvider(id) ? id : s.provider).catch(() => undefined);
   return models;
+});
+
+/** Each provider's published prices, as last read: the price fields show them next to a price entered by hand. */
+const publishedPrices = new Map<ProviderId, Record<string, Price>>();
+
+/**
+ * Read a provider's published prices and keep the saved ones current (core/model/metered.ts mergePublished): a
+ * missing price is filled in, one from this catalogue follows it, one the person entered is kept. The first refresh
+ * of each provider after prices were tracked adopts every price it publishes, since older versions kept stale ones.
+ */
+async function refreshPrices(id: ProviderId): Promise<void> {
+  const s = readSettings();
+  const published = await makeBaseProvider(s, id).listPrices();
+  if (!Object.keys(published).length) return;
+  publishedPrices.set(id, published);
+  const adopt = !(s.pricesAdopted ?? []).includes(id);
+  const r = mergePublished(s.prices, s.priceFrom ?? {}, published, id, Date.now(), adopt);
+  if (r.changed.length || adopt) writeSettings({ prices: r.prices, priceFrom: r.from, pricesAdopted: [...new Set([...(s.pricesAdopted ?? []), id])] });
+}
+
+ipcMain.handle("models:published", (_e, id: ProviderId) => (isProvider(id) ? (publishedPrices.get(id) ?? {}) : {}));
+ipcMain.handle("prices:refresh", async () => {
+  const s = readSettings();
+  for (const id of new Set([s.provider, s.proverProvider])) await refreshPrices(id).catch(() => undefined);
+  return readSettings();
 });
 
 /** A session's meter, priced at the model's price or the assumed one; refused when the global limit is already reached. Chats pass `capped: false`: only the global limit bounds them. */
@@ -1503,6 +1530,11 @@ loadDotEnv();
 void app.whenReady().then(createWindow);
 void app.whenReady().then(() => applyLeanBudget(readSettings()));
 void app.whenReady().then(() => void refreshEnvironment().catch(() => undefined));
+// Prices change (a promotion ends): the catalogues of the providers in use are read again at every start.
+void app.whenReady().then(async () => {
+  const s = readSettings();
+  for (const id of new Set([s.provider, s.proverProvider])) await refreshPrices(id).catch(() => undefined);
+});
 // Build the Mathlib index in the background soon after launch, so the first search does not wait for it.
 void app.whenReady().then(() => setTimeout(() => void mathlibIndex(readSettings())?.load().catch(() => undefined), 20_000));
 app.on("window-all-closed", () => app.quit());

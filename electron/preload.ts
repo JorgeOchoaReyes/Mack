@@ -24,6 +24,8 @@ const api = {
   checkUpstream: () => ipcRenderer.invoke("upstream:check"),
   openExternal: (url: string) => ipcRenderer.invoke("open:external", url),
   listModels: (provider?: string) => ipcRenderer.invoke("models:list", provider) as Promise<string[]>,
+  publishedPrices: (provider: string) => ipcRenderer.invoke("models:published", provider) as Promise<Record<string, { input: number; output: number }>>,
+  refreshPrices: () => ipcRenderer.invoke("prices:refresh"),
   startProve: (problem: string, origin?: unknown) => ipcRenderer.invoke("prove:start", problem, origin) as Promise<string>,
   stopProve: () => ipcRenderer.invoke("prove:stop"),
   onProveEvent: (cb: (e: unknown) => void) => subscribe("prove:event", cb),
