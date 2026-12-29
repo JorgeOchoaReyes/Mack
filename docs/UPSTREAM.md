@@ -15,9 +15,7 @@ Mack is aligned with (`baseline`) and the paths that count as methodology
    recent upstream commits. Users can turn the checks off, or choose **Stay on
    the current version** to hide the notice until upstream changes again.
    The check only reports changes; it never changes Mack's behaviour.
-2. **In the repo.** `.github/workflows/upstream-watch.yml` runs weekly and
-   opens an issue when watched paths changed.
-3. **Porting.** A maintainer runs `npm run upstream` to see the changes
+2. **Porting.** A maintainer runs `npm run upstream` to see the changes
    grouped by Mack module, ports what applies, runs
    `npm run upstream -- --accept` to move `baseline` to the upstream head,
    and commits that together with the port and any update to the map below.
