@@ -161,7 +161,7 @@ export function UpstreamPage({ settings, saveSettings, upstream, recheckUpstream
       <section className="settings-group">
         <h2>How an upgrade happens</h2>
         <ol className="plain-steps">
-          <li>Mack, or a weekly GitHub job on the Mack repo, notices that upstream changed a methodology file.</li>
+          <li>Mack notices that upstream changed a methodology file.</li>
           <li>
             A maintainer runs <code>npm run upstream</code> to see the changes grouped by Mack module, then ports the ones that apply.
           </li>
